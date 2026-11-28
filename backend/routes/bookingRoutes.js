@@ -576,6 +576,7 @@ router.post('/:id/extend-stay', protect, admin, async (req, res) => {
         }
 
         booking.checkOutDate = newCheckOut;
+        booking.checkoutOverdue = false;
         booking.financials.roomTariff = (booking.financials?.roomTariff || 0) + addChargeAmount;
         
         const extraChargesTotal = (booking.financials?.extraCharges || []).reduce((acc, c) => acc + (c.amount || 0), 0);
@@ -833,6 +834,8 @@ router.post('/:id/check-out', protect, admin, async (req, res) => {
 
         booking.status = 'Checked-Out';
         booking.actualCheckOutTime = new Date();
+        booking.checkoutOverdue = false;
+        if (booking.roomInspection) booking.roomInspection.pending = false;
         await booking.save();
 
         // Room is NOT made available immediately: it is marked as 'Dirty' for housekeeping inspection and cleaning
@@ -846,6 +849,115 @@ router.post('/:id/check-out', protect, admin, async (req, res) => {
             io.emit('room_updated', { roomUnit: booking.roomUnit, status: 'Dirty' });
         }
         res.json(booking);
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
+// POST: Fill the room inspection later (for guests checked out automatically).
+router.post('/:id/inspection', protect, admin, async (req, res) => {
+    try {
+        const booking = await Booking.findById(req.params.id);
+        if (!booking) return res.status(404).json({ message: 'Booking not found' });
+        if (booking.status !== 'Checked-Out') return res.status(400).json({ message: 'Use Checkout for guests who are still in-house' });
+        const { inspection, addDamageCharge } = req.body;
+        if (!inspection || !String(inspection.inspectedBy || '').trim()) return res.status(400).json({ message: 'Write who inspected the room' });
+        const hasIssue = inspection.issueFound === true || inspection.issueFound === 'Yes' || inspection.issueFound === 'true';
+        if (hasIssue && !String(inspection.issueDescription || '').trim()) return res.status(400).json({ message: 'Describe the damage or missing items' });
+        const damageCharge = hasIssue && inspection.damageCharge ? Math.max(0, Number(inspection.damageCharge) || 0) : 0;
+        booking.roomInspection = {
+            inspected: true,
+            inspectedBy: String(inspection.inspectedBy).trim().slice(0, 80),
+            issueFound: hasIssue,
+            issueDescription: hasIssue ? String(inspection.issueDescription).trim().slice(0, 500) : '',
+            damageCharge,
+            remarks: String(inspection.remarks || '').trim().slice(0, 500),
+            inspectedAt: new Date(),
+            pending: false
+        };
+        if (damageCharge > 0 && addDamageCharge !== false) {
+            booking.financials.extraCharges.push({ description: `Room Damage / Missing Items: ${inspection.issueDescription}`, amount: damageCharge, source: 'Damage Charges', date: new Date() });
+            booking.financials.totalAmount = (booking.financials.totalAmount || 0) + damageCharge;
+            booking.financials.balance = booking.financials.totalAmount - (booking.financials.amountPaid || 0);
+        }
+        await booking.save();
+        const io = req.app.get('socketio');
+        if (io) io.emit('booking_updated', { type: 'inspection', bookingId: booking._id });
+        const updated = await Booking.findById(booking._id).populate('roomCategory').populate('roomUnit');
+        res.json(updated);
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
+// POST: Move an in-house guest to another room, with the reason. Optional rate change from today.
+router.post('/:id/change-room', protect, admin, async (req, res) => {
+    try {
+        const booking = await Booking.findById(req.params.id).populate('roomCategory').populate('roomUnit');
+        if (!booking) return res.status(404).json({ message: 'Booking not found' });
+        if (!['Checked-In', 'Confirmed', 'Pending'].includes(booking.status)) return res.status(400).json({ message: 'Room can only be changed for upcoming or in-house guests' });
+        const { roomUnitId, reason, details, rateMode, newRate, oldRoomStatus } = req.body;
+        const reasonText = String(reason || '').trim().slice(0, 60);
+        const detailText = String(details || '').trim().slice(0, 500);
+        if (!reasonText) return res.status(400).json({ message: 'Choose the reason for the room change' });
+        if (detailText.length < 3) return res.status(400).json({ message: 'Write what the issue was' });
+
+        const target = await RoomUnit.findById(roomUnitId).populate('category');
+        if (!target) return res.status(404).json({ message: 'New room not found' });
+        if (booking.roomUnit && String(booking.roomUnit._id) === String(target._id)) return res.status(400).json({ message: 'Guest is already in this room' });
+        const busy = await Booking.findOne({ _id: { $ne: booking._id }, roomUnit: target._id, status: 'Checked-In' });
+        if (busy || target.status === 'Occupied') return res.status(400).json({ message: `Room ${target.roomNumber} is occupied` });
+        if (booking.status === 'Checked-In' && target.status !== 'Available') return res.status(400).json({ message: `Room ${target.roomNumber} is ${target.status}. Pick an Available (clean) room.` });
+
+        const staffName = req.user ? `${req.user.firstName} ${req.user.lastName}`.trim() : 'FrontDesk';
+        const oldUnit = booking.roomUnit;
+        const oldRate = Number(booking.financials.roomTariff) || 0;
+        let rateDiff = 0, rate = oldRate;
+        const mode = rateMode === 'new' ? 'new' : 'same';
+        if (mode === 'new') {
+            rate = Number(newRate);
+            if (!(rate > 0)) return res.status(400).json({ message: 'Enter the new room rate per night' });
+            // Nights left from today (or check-in, if later) to checkout, India time
+            const dayKey = d => new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+            const from = new Date(Math.max(new Date(dayKey(new Date()) + 'T00:00:00Z'), new Date(dayKey(booking.checkInDate) + 'T00:00:00Z')));
+            const to = new Date(dayKey(booking.checkOutDate) + 'T00:00:00Z');
+            const nights = Math.max(0, Math.round((to - from) / 86400000));
+            const rooms = Math.max(1, Number(booking.numberOfRooms) || 1);
+            rateDiff = Math.round((rate - oldRate) * nights * rooms * 100) / 100;
+            if (rateDiff !== 0) {
+                booking.financials.extraCharges.push({
+                    description: `Room change ${oldUnit?.roomNumber || ''} → ${target.roomNumber}: rate ₹${oldRate} → ₹${rate} × ${nights} night(s)`,
+                    amount: rateDiff, source: 'Room Change', date: new Date(), staff: staffName
+                });
+                booking.financials.totalAmount = (booking.financials.totalAmount || 0) + rateDiff;
+                booking.financials.balance = booking.financials.totalAmount - (booking.financials.amountPaid || 0);
+            }
+            booking.financials.roomTariff = rate;
+        }
+
+        const leftStatus = oldRoomStatus === 'Maintenance' ? 'Maintenance' : 'Dirty';
+        booking.roomMoves.push({
+            fromUnit: oldUnit?._id, fromRoom: oldUnit?.roomNumber || '', fromType: booking.roomCategory?.title || '',
+            toUnit: target._id, toRoom: target.roomNumber, toType: target.category?.title || '',
+            reason: reasonText, details: detailText, oldRoomStatus: booking.status === 'Checked-In' ? leftStatus : '',
+            rateMode: mode, oldRate, newRate: rate, rateDiff, by: staffName, at: new Date()
+        });
+        booking.roomUnit = target._id;
+        if (target.category) booking.roomCategory = target.category._id;
+        await booking.save();
+
+        if (booking.status === 'Checked-In') {
+            if (oldUnit) await RoomUnit.findByIdAndUpdate(oldUnit._id, { status: leftStatus });
+            await RoomUnit.findByIdAndUpdate(target._id, { status: 'Occupied' });
+        }
+        const io = req.app.get('socketio');
+        if (io) {
+            io.emit('booking_updated', { type: 'room-change', bookingId: booking._id });
+            if (oldUnit) io.emit('room_updated', { roomUnit: oldUnit._id, status: leftStatus });
+            io.emit('room_updated', { roomUnit: target._id, status: 'Occupied' });
+        }
+        const updated = await Booking.findById(booking._id).populate('roomCategory').populate('roomUnit');
+        res.json(updated);
     } catch (err) {
         res.status(400).json({ message: err.message });
     }
@@ -1442,6 +1554,7 @@ router.post('/:id/extend', protect, async (req, res) => {
 
         // Update booking details
         booking.checkOutDate = new Date(newCheckOutDate);
+        booking.checkoutOverdue = false;
         booking.financials.totalAmount += Number(additionalAmount);
         booking.financials.balance = booking.financials.totalAmount - booking.financials.amountPaid;
 

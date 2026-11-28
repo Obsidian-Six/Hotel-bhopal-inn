@@ -112,8 +112,30 @@ const BookingSchema = new mongoose.Schema({
         issueDescription: { type: String, default: '' },
         damageCharge: { type: Number, default: 0 },
         remarks: { type: String, default: '' },
-        inspectedAt: { type: Date }
-    }
+        inspectedAt: { type: Date },
+        pending: { type: Boolean, default: false } // auto checkout: inspection still to be filled
+    },
+    // Auto checkout (10 AM on checkout day; 9 PM for same-day stays)
+    autoCheckedOut: { type: Boolean, default: false },
+    checkoutOverdue: { type: Boolean, default: false }, // past checkout time but balance due, so not auto checked out
+    // Room changes during the stay, with the reason
+    roomMoves: [{
+        fromUnit: { type: mongoose.Schema.Types.ObjectId, ref: 'RoomUnit' },
+        fromRoom: String,
+        fromType: String,
+        toUnit: { type: mongoose.Schema.Types.ObjectId, ref: 'RoomUnit' },
+        toRoom: String,
+        toType: String,
+        reason: String,
+        details: String,
+        oldRoomStatus: String,
+        rateMode: { type: String, default: 'same' },
+        oldRate: Number,
+        newRate: Number,
+        rateDiff: { type: Number, default: 0 },
+        by: String,
+        at: { type: Date, default: Date.now }
+    }]
 }, { timestamps: true });
 
 module.exports = mongoose.model('Booking', BookingSchema);

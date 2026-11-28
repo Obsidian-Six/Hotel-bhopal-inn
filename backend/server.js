@@ -142,5 +142,7 @@ if (fs.existsSync(frontendDistPath)) {
 
 server.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
+    // Auto checkout: 10 AM on checkout day (9 PM for same-day stays), every 5 minutes. AUTO_CHECKOUT=off disables it.
+    if (process.env.AUTO_CHECKOUT !== 'off') require('./utils/autoCheckout').startAutoCheckout(app);
 });
 

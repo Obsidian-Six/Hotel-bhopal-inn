@@ -12,6 +12,8 @@ import { useAuth } from '@/lib/AuthContext';
 import { socket } from '@/lib/socket';
 import FrontDeskAnalytics from './FrontDeskAnalytics';
 import FoodBill from './FoodBill';
+import GuestJourney, { checkoutDueAt } from './GuestJourney';
+import RoomMove from './RoomMove';
 
 const API_BASE = config.API_URL;
 
@@ -31,7 +33,8 @@ const FrontDeskManagement = ({ isSuperAdmin: propIsSuperAdmin, role = 'Admin' } 
   const { user, isSuperAdmin: authIsSuperAdmin } = useAuth();
   const isSuperAdmin = propIsSuperAdmin !== undefined ? propIsSuperAdmin : authIsSuperAdmin;
   const [bookings, setBookings] = useState([]);
-  const [foodBillFor, setFoodBillFor] = useState(null); // Food Bill screen: { id } of the guest booking
+  const [foodBillFor, setFoodBillFor] = useState(null);
+  const [roomMoveFor, setRoomMoveFor] = useState(null); // booking being moved to another room // Food Bill screen: { id } of the guest booking
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({ checkIns: 0, checkOuts: 0, inHouse: 0, available: 0 });
   const [selectedBooking, setSelectedBooking] = useState(null);
@@ -1112,6 +1115,19 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
 
     try {
       setIsSubmittingCheckout(true);
+      if (inspectionBooking.status === 'Checked-Out') {
+        // Inspection filled later for a guest who was checked out automatically
+        const r = await axios.post(`${API_BASE}/api/bookings/${inspectionBooking._id}/inspection`, {
+          inspection: { inspected: true, inspectedBy: inspectorName, issueFound: hasIssue, issueDescription: hasIssue ? inspectionForm.issueDescription.trim() : '', damageCharge: damageChargeNum, remarks: inspectionForm.remarks.trim() },
+          addDamageCharge: inspectionForm.addDamageToBill
+        });
+        alert('✅ Room inspection saved.' + (damageChargeNum > 0 && inspectionForm.addDamageToBill ? `\nDamage charge ₹${damageChargeNum} added — it shows in Pending Dues.` : ''));
+        setIsInspectionModalOpen(false);
+        setInspectionBooking(null);
+        setSelectedBooking(r.data);
+        fetchData();
+        return;
+      }
       await axios.post(`${API_BASE}/api/bookings/${inspectionBooking._id}/check-out`, {
         override: inspectionForm.override,
         inspection: {
@@ -1764,6 +1780,46 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
         </div>
       </div>
 
+      {/* Needs attention: overdue checkouts and inspections pending after auto checkout */}
+      {(() => {
+        const now = new Date();
+        const overdue = bookings.filter(b => b.status === 'Checked-In' && (b.checkoutOverdue || (checkoutDueAt(b) && now >= checkoutDueAt(b))));
+        const pendingInsp = bookings.filter(b => b.status === 'Checked-Out' && b.roomInspection?.pending);
+        if (!overdue.length && !pendingInsp.length) return null;
+        const open = (b) => { setSelectedBooking(b); setIsDetailOpen(true); };
+        return (
+          <div className="bg-white rounded-lg shadow border-2 border-amber-300 p-3 sm:p-4 space-y-3">
+            <p className="text-xs font-black uppercase tracking-widest text-amber-800 flex items-center gap-2"><AlertTriangle size={16} />Needs attention</p>
+            {overdue.length > 0 && (
+              <div>
+                <p className="text-[11px] font-bold text-slate-500 mb-1.5">Checkout time passed — still in-house</p>
+                <div className="flex flex-wrap gap-2">
+                  {overdue.map(b => (
+                    <button key={b._id} onClick={() => open(b)} className="text-left bg-rose-50 border border-rose-200 rounded-lg px-3 py-2 hover:bg-rose-100">
+                      <span className="font-black text-rose-700">Room {b.roomUnit?.roomNumber || '—'}</span>
+                      <span className="text-xs text-slate-600 block">{b.guestDetails?.firstName} · {(b.financials?.balance || 0) > 0 ? `₹${Number(b.financials.balance).toLocaleString('en-IN')} due` : 'auto checkout soon'}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {pendingInsp.length > 0 && (
+              <div>
+                <p className="text-[11px] font-bold text-slate-500 mb-1.5">Auto checked out — fill room inspection</p>
+                <div className="flex flex-wrap gap-2">
+                  {pendingInsp.map(b => (
+                    <button key={b._id} onClick={() => openInspectionModal(b)} className="text-left bg-amber-50 border border-amber-300 rounded-lg px-3 py-2 hover:bg-amber-100">
+                      <span className="font-black text-amber-800">Room {b.roomUnit?.roomNumber || '—'}</span>
+                      <span className="text-xs text-slate-600 block">{b.guestDetails?.firstName} · tap to inspect</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       {/* Unified Tracker Dashboard */}
       <div className="bg-white rounded-sm shadow-xl border border-slate-200 overflow-hidden">
         <div className="bg-[#1A2B48] p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -1844,7 +1900,38 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
           </div>
         </div>
         
-        <div className="overflow-x-auto">
+        {/* Phone: one card per booking, tap to open */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {loading && bookings.length === 0 ? <p className="p-8 text-center text-slate-400 font-bold text-xs uppercase">Loading…</p>
+          : filteredDashboardBookings.length === 0 ? <p className="p-8 text-center text-slate-400 font-bold text-xs">{dashboardSearch.trim() ? `No bookings match "${dashboardSearch.trim()}".` : 'No bookings for this date.'}</p>
+          : filteredDashboardBookings.map(booking => {
+            const due = booking.groupId && !booking.groupLeader ? null : (booking.financials?.balance || 0);
+            const st = booking.status === 'Checked-In' ? 'bg-emerald-500 text-white' : booking.status === 'Confirmed' ? 'bg-amber-500 text-white' : booking.status === 'Checked-Out' ? 'bg-slate-700 text-white' : 'bg-slate-400 text-white';
+            return (
+              <button key={booking._id} type="button" onClick={() => { setSelectedBooking(booking); setIsDetailOpen(true); }} className="w-full text-left flex items-center gap-3 px-3 py-3 active:bg-slate-50">
+                <div className="w-16 shrink-0 text-center bg-slate-100 rounded-lg py-2">
+                  <div className="text-lg font-black text-[#1A2B48] leading-none">{booking.roomUnit?.roomNumber || '—'}</div>
+                  <div className="text-[8px] font-bold text-slate-500 uppercase mt-1 truncate px-1">{(booking.roomCategory?.title || '').replace(/\s*room$/i, '')}</div>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="font-bold text-sm truncate">{booking.guestDetails?.firstName} {booking.guestDetails?.lastName}</div>
+                  <div className="text-[11px] text-slate-500">{formatDate(booking.checkInDate)} → {formatDate(booking.checkOutDate)}</div>
+                  <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                    <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${st}`}>{booking.status}</span>
+                    <span className="text-[9px] font-bold uppercase text-slate-500">{booking.source}</span>
+                    {booking.groupSize > 1 && <span className="text-[9px] font-black uppercase bg-violet-100 text-violet-800 px-1.5 rounded">Group</span>}
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  {due === null ? <span className="text-[10px] font-black text-violet-700">GROUP BILL</span> : due > 0 ? <span className="text-sm font-black text-rose-600">₹{due.toLocaleString('en-IN')}</span> : <span className="text-xs font-black text-emerald-600">PAID ✓</span>}
+                  <ChevronRight size={18} className="text-slate-300 ml-auto mt-1" />
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="overflow-x-auto hidden md:block">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 text-[#1A2B48] text-[10px] font-bold uppercase tracking-widest border-b border-slate-200">
@@ -1941,381 +2028,54 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
 
       {/* Enhanced Guest Detail Panel */}
       {isDetailOpen && selectedBooking && (
-        <div className="fixed inset-0 bg-[#1A2B48]/90 z-[100] flex items-center justify-center p-4 backdrop-blur-sm">
-          <div className="bg-white w-full max-w-5xl rounded-sm shadow-2xl overflow-hidden flex flex-col max-h-[95vh] animate-in zoom-in-95 duration-200">
-            {/* Header */}
-            <div className="bg-white border-b p-6 flex justify-between items-center">
-                <div>
-                    <h3 className="text-2xl font-black text-[#1A2B48] uppercase">Guest Journey Details</h3>
-                    <p className="text-xs text-slate-400 font-bold uppercase tracking-widest mt-1">Booking Ref: #{selectedBooking._id.slice(-8).toUpperCase()}</p>
-                </div>
-                <button onClick={() => setIsDetailOpen(false)} className="bg-slate-100 hover:bg-rose-100 hover:text-rose-600 p-2 rounded-full transition-colors">
-                    <X size={24} />
-                </button>
-            </div>
+        <GuestJourney
+          booking={selectedBooking}
+          bookings={bookings}
+          isSuperAdmin={isSuperAdmin}
+          onClose={() => setIsDetailOpen(false)}
+          onSelect={(m) => setSelectedBooking(m)}
+          onCollect={() => { setPaymentForm({ amount: selectedBooking.financials?.balance || 0, mode: 'Cash' }); setIsCollectPaymentOpen(true); }}
+          onCheckIn={() => setIsCheckInModalOpen(true)}
+          onPrint={() => handlePrint(selectedBooking)}
+          onExtend={() => {
+            const currOut = selectedBooking.checkOutDate ? new Date(selectedBooking.checkOutDate).toISOString().split('T')[0] : '';
+            const nextDay = currOut ? new Date(new Date(currOut).getTime() + 86400000).toISOString().split('T')[0] : '';
+            setExtendForm({ newCheckOutDate: nextDay, additionalTariff: '' });
+            setIsExtendStayOpen(true);
+          }}
+          onFood={() => openFoodBillModal(selectedBooking)}
+          onCheckout={() => handleCheckOut(selectedBooking._id)}
+          onOverride={() => handleCheckOut(selectedBooking._id, true)}
+          onMoveRoom={() => setRoomMoveFor(selectedBooking)}
+          onFillInspection={() => openInspectionModal(selectedBooking)}
+          onAmend={() => { setAmendBooking(selectedBooking); setAmendReason(''); setIsAmendModalOpen(true); }}
+          onEdit={() => openEditBookingModal(selectedBooking)}
+          onManagePayments={() => setIsManagePaymentsOpen(true)}
+          onDelete={() => handleDeleteBooking(selectedBooking._id)}
+          onAddCharge={() => {
+            const desc = prompt('What is the charge for?');
+            if (!desc) return;
+            const amt = prompt('Amount (₹):');
+            if (amt && Number(amt) > 0) addCharge(selectedBooking._id, desc, Number(amt), 'Other');
+          }}
+          onEditPayment={(i, p) => handleEditPaymentMode(i, p)}
+          onDeletePayment={(i, p) => handleDeletePayment(i, p)}
+        />
+      )}
 
-            <div className="flex-grow overflow-y-auto p-6">
-              {/* Alert for Balance Due */}
-              {selectedBooking.checkoutError && (
-                <div className="mb-6 bg-rose-600 text-white p-4 rounded-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xl border-2 border-rose-800">
-                    <div className="flex items-center gap-4">
-                        <AlertTriangle size={32} className="shrink-0" />
-                        <div>
-                            <p className="font-black text-lg">{selectedBooking.checkoutError}</p>
-                            <p className="text-xs uppercase font-bold opacity-90">
-                              Please collect full pending balance before checkout {isSuperAdmin ? 'or use Super Admin Manager Override' : ''}.
-                            </p>
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                        <button 
-                            onClick={() => {
-                                setPaymentForm({ amount: selectedBooking.financials?.balance || 0, mode: 'Cash' });
-                                setIsCollectPaymentOpen(true);
-                            }}
-                            className="bg-white text-rose-700 hover:bg-rose-50 px-4 py-2.5 rounded-sm font-black text-xs uppercase shadow transition-all"
-                        >
-                            Collect Balance
-                        </button>
-                        {isSuperAdmin && (
-                            <button 
-                                onClick={() => handleCheckOut(selectedBooking._id, true)}
-                                className="bg-rose-950 hover:bg-black text-white border border-rose-400/50 px-4 py-2.5 rounded-sm font-black text-xs uppercase transition-all"
-                            >
-                                Manager Override
-                            </button>
-                        )}
-                    </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-12 gap-8">
-                {/* Left Column: Info */}
-                <div className="col-span-8 space-y-8">
-                    <div className="grid grid-cols-2 gap-4">
-                        <div className="p-4 bg-slate-50 border rounded-sm">
-                            <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Guest Primary</label>
-                            <p className="text-lg font-black">{selectedBooking.guestDetails.firstName} {selectedBooking.guestDetails.lastName}</p>
-                            <p className="text-sm text-slate-600">{selectedBooking.guestDetails.phone} | {selectedBooking.guestDetails.email || 'No Email'}</p>
-                            <div className="mt-2 flex flex-wrap gap-2">
-                              <span className="text-[10px] font-black uppercase bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded border border-amber-200">
-                                Meal Plan: {selectedBooking.roomPlan || 'EP'}
-                              </span>
-                              <span className="text-[10px] font-black uppercase bg-blue-100 text-blue-900 px-2.5 py-0.5 rounded border border-blue-200">
-                                Platform: {selectedBooking.source} {selectedBooking.otaReferenceId ? `(#${selectedBooking.otaReferenceId})` : ''}
-                              </span>
-                            </div>
-                        </div>
-                        <div className="p-4 bg-slate-50 border rounded-sm">
-                            <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Stay Duration</label>
-                            <p className="text-lg font-black">{formatDate(selectedBooking.checkInDate)} - {formatDate(selectedBooking.checkOutDate)}</p>
-                            <p className="text-sm text-slate-600">Assigned: {selectedBooking.roomUnit?.roomNumber || 'PENDING'} ({selectedBooking.roomCategory?.title})</p>
-                        </div>
-                    </div>
-
-                    {selectedBooking.groupId && selectedBooking.groupSize > 1 && (() => {
-                      const members = (bookings || []).filter(b => b.groupId === selectedBooking.groupId);
-                      const leader = members.find(b => b.groupLeader);
-                      return (
-                        <div className="p-4 bg-violet-50 border border-violet-200 rounded-sm">
-                          <label className="text-[10px] font-black text-violet-700 uppercase block mb-2">Group booking · {selectedBooking.groupName} · {selectedBooking.groupSize} rooms</label>
-                          {leader && (
-                            <p className="text-sm font-bold text-slate-800 mb-2">
-                              Group bill: ₹{(leader.financials?.totalAmount || 0).toLocaleString()} · paid ₹{(leader.financials?.amountPaid || 0).toLocaleString()} · balance ₹{(leader.financials?.balance || 0).toLocaleString()}
-                              {!selectedBooking.groupLeader && <span className="block text-xs font-semibold text-violet-700">Collect payments on the group-bill booking ({leader.roomCategory?.title}).</span>}
-                            </p>
-                          )}
-                          <div className="flex flex-wrap gap-2">
-                            {members.map(m => (
-                              <button key={m._id} type="button" onClick={() => setSelectedBooking(m)}
-                                className={`text-xs font-bold px-2 py-1 border rounded-sm ${m._id === selectedBooking._id ? 'bg-violet-700 text-white border-violet-700' : 'bg-white text-slate-700 border-violet-200'}`}>
-                                {m.roomUnit?.roomNumber || m.roomCategory?.title || 'Room'} · {m.status}{m.groupLeader ? ' · bill' : ''}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    })()}
-
-                    {/* Financial Ledger */}
-                    <div className="border rounded-sm overflow-hidden">
-                        <div className="bg-slate-100 p-3 flex justify-between items-center">
-                            <span className="text-[10px] font-bold uppercase">Financial Ledger / Bill Details</span>
-                            <button onClick={() => {
-                                const desc = prompt("Charge Description:");
-                                const amt = prompt("Amount (₹):");
-                                if(desc && amt) addCharge(selectedBooking._id, desc, Number(amt));
-                            }} className="text-[10px] font-bold uppercase text-indigo-600 hover:underline">+ Add F&B Charge</button>
-                        </div>
-                        <table className="w-full text-xs">
-                            <thead>
-                                <tr className="border-b bg-white">
-                                    <th className="p-3 text-left">Description</th>
-                                    <th className="p-3 text-center">Source</th>
-                                    <th className="p-3 text-right">Amount</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr className="border-b">
-                                    <td className="p-3">Room Accommodation Charge</td>
-                                    <td className="p-3 text-center"><span className="text-[9px] bg-slate-100 px-2 py-0.5 rounded font-bold">STAY</span></td>
-                                    <td className="p-3 text-right font-bold">₹{selectedBooking.financials.roomTariff?.toLocaleString()}</td>
-                                </tr>
-                                {selectedBooking.financials?.extraCharges?.map((c, i) => (
-                                    <tr key={i} className="border-b">
-                                        <td className="p-3">{c.description}</td>
-                                        <td className="p-3 text-center"><span className="text-[9px] bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded font-bold">{c.source}</span></td>
-                                        <td className="p-3 text-right font-bold">₹{c.amount?.toLocaleString()}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                            <tfoot>
-                                <tr className="bg-[#1A2B48] text-white">
-                                    <td colSpan="2" className="p-3 text-right font-bold">GROSS TOTAL</td>
-                                    <td className="p-3 text-right font-black">₹{selectedBooking.financials.totalAmount?.toLocaleString()}</td>
-                                </tr>
-                            </tfoot>
-                        </table>
-                    </div>
-
-                    {/* Checkout & Room Inspection Clearance Details (Displayed directly after Bill Section on Left Side) */}
-                    <div className="border border-slate-200 rounded-sm overflow-hidden bg-white shadow-xs">
-                        <div className="bg-[#1A2B48] text-white p-3 flex justify-between items-center">
-                            <div className="flex items-center gap-2">
-                                <ClipboardCheck size={16} className="text-amber-400 shrink-0" />
-                                <span className="text-[10px] font-black uppercase tracking-widest">
-                                    Checkout & Room Inspection Clearance Details
-                                </span>
-                            </div>
-                            <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded ${
-                                selectedBooking.status === 'Checked Out' 
-                                    ? 'bg-emerald-500 text-white' 
-                                    : 'bg-amber-400 text-slate-900'
-                            }`}>
-                                {selectedBooking.status === 'Checked Out' ? 'Checked Out' : 'Active In-House'}
-                            </span>
-                        </div>
-
-                        <div className="p-4 space-y-3 bg-slate-50/60">
-                            {/* Key Fields Grid */}
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                                <div className="bg-white p-2.5 rounded border border-slate-200">
-                                    <span className="text-[9px] font-bold text-slate-400 uppercase block mb-0.5">Room Inspection</span>
-                                    <span className={`font-black text-xs ${
-                                        selectedBooking.roomInspection?.inspected ? 'text-emerald-700' : (selectedBooking.status === 'Checked Out' ? 'text-slate-700' : 'text-amber-600')
-                                    }`}>
-                                        {selectedBooking.roomInspection?.inspected ? '✓ Yes (Completed)' : (selectedBooking.status === 'Checked Out' ? 'Completed' : 'Pending Checkout')}
-                                    </span>
-                                </div>
-
-                                <div className="bg-white p-2.5 rounded border border-slate-200">
-                                    <span className="text-[9px] font-bold text-slate-400 uppercase block mb-0.5">Inspected By</span>
-                                    <span className="font-black text-xs text-slate-800">
-                                        {selectedBooking.roomInspection?.inspectedBy || (selectedBooking.status === 'Checked Out' ? 'Front Desk Staff' : '—')}
-                                    </span>
-                                </div>
-
-                                <div className="bg-white p-2.5 rounded border border-slate-200">
-                                    <span className="text-[9px] font-bold text-slate-400 uppercase block mb-0.5">Any Issue Found</span>
-                                    <span className={`font-black text-xs ${
-                                        selectedBooking.roomInspection?.issueFound ? 'text-rose-600' : 'text-emerald-700'
-                                    }`}>
-                                        {selectedBooking.roomInspection?.issueFound ? '⚠️ Yes (Issues Found)' : '✅ No (All Clear)'}
-                                    </span>
-                                </div>
-
-                                <div className="bg-white p-2.5 rounded border border-slate-200">
-                                    <span className="text-[9px] font-bold text-slate-400 uppercase block mb-0.5">Checkout Timestamp</span>
-                                    <span className="font-bold text-[11px] text-slate-700 block truncate">
-                                        {selectedBooking.actualCheckOutTime 
-                                            ? new Date(selectedBooking.actualCheckOutTime).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' })
-                                            : (selectedBooking.status === 'Checked Out' ? 'Completed' : 'Not Checked Out')}
-                                    </span>
-                                </div>
-                            </div>
-
-                            {/* Damage / Missing Items Callout */}
-                            {selectedBooking.roomInspection?.issueDescription && (
-                                <div className="bg-rose-50 border border-rose-200 p-3 rounded text-xs space-y-1">
-                                    <div className="flex justify-between items-center">
-                                        <span className="text-[10px] font-black text-rose-800 uppercase tracking-wider flex items-center gap-1.5">
-                                            <AlertTriangle size={13} className="text-rose-600" />
-                                            Damaged / Missing Items Mentioned
-                                        </span>
-                                        {selectedBooking.roomInspection?.damageCharge > 0 && (
-                                            <span className="text-xs font-black text-rose-700 bg-rose-100 px-2 py-0.5 rounded border border-rose-300">
-                                                Damage Charge: ₹{Number(selectedBooking.roomInspection.damageCharge).toLocaleString('en-IN')}
-                                            </span>
-                                        )}
-                                    </div>
-                                    <p className="text-slate-800 font-semibold">{selectedBooking.roomInspection.issueDescription}</p>
-                                </div>
-                            )}
-
-                            {/* Inspection Remarks if present */}
-                            {selectedBooking.roomInspection?.remarks && (
-                                <div className="bg-amber-50/70 border border-amber-200 p-2.5 rounded text-xs">
-                                    <span className="text-[9px] font-black text-amber-800 uppercase block mb-0.5">Staff Remarks:</span>
-                                    <p className="text-slate-700 italic">"{selectedBooking.roomInspection.remarks}"</p>
-                                </div>
-                            )}
-
-                            {/* Housekeeping status notice */}
-                            <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1 border-t border-slate-200">
-                                <span className="font-semibold">
-                                    Room Unit Post-Checkout: <strong className="text-amber-700">Marked as Dirty (Sent to Housekeeping)</strong>
-                                </span>
-                                <span>Assigned Unit: <strong className="text-slate-800">{selectedBooking.roomUnit?.roomNumber || 'Assigned Room'}</strong></span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Payment Audit History */}
-                    <div>
-                        <div className="flex items-center gap-2 mb-3">
-                            <History size={16} className="text-slate-400" />
-                            <span className="text-[10px] font-bold uppercase tracking-widest">Transaction Audit Log</span>
-                        </div>
-                        <div className="space-y-2">
-                            {selectedBooking.financials?.paymentHistory?.map((p, i) => (
-                                <div key={i} className="flex justify-between items-center p-3 bg-emerald-50 border border-emerald-100 rounded-sm">
-                                    <div className="flex gap-4 items-center">
-                                        <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-                                        <div>
-                                            <p className="text-xs font-bold text-emerald-900">₹{p.amount?.toLocaleString()} — <span className="bg-emerald-200 text-emerald-800 px-1.5 py-0.5 rounded text-[10px]">{p.mode}</span></p>
-                                            <p className="text-[9px] text-emerald-600 font-bold uppercase">{new Date(p.timestamp).toLocaleString()} | By: {p.staff} {p.note ? `| Note: ${p.note}` : ''}</p>
-                                        </div>
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-[9px] font-black text-emerald-700 uppercase">Verified</span>
-                                        {isSuperAdmin && (
-                                            <div className="flex items-center gap-1">
-                                                <button 
-                                                    type="button"
-                                                    onClick={() => handleEditPaymentMode(i, p)} 
-                                                    className="px-2 py-1 text-[9px] font-bold bg-amber-100 text-amber-800 hover:bg-amber-200 rounded border border-amber-300 uppercase transition-all"
-                                                    title="Change Mode or Amount"
-                                                >
-                                                    Edit
-                                                </button>
-                                                <button 
-                                                    type="button"
-                                                    onClick={() => handleDeletePayment(i, p)} 
-                                                    className="px-2 py-1 text-[9px] font-bold bg-rose-100 text-rose-800 hover:bg-rose-200 rounded border border-rose-300 uppercase transition-all"
-                                                    title="Delete this payment entry"
-                                                >
-                                                    Delete
-                                                </button>
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            ))}
-                            {(selectedBooking.financials?.paymentHistory?.length || 0) === 0 && <p className="text-xs text-slate-400 italic">No payments logged for this journey.</p>}
-                        </div>
-                    </div>
-                </div>
-
-                {/* Right Column: Actions */}
-                <div className="col-span-4 space-y-4">
-                    <div className="bg-rose-50 border border-rose-100 p-6 rounded-sm text-center">
-                        <span className="text-[10px] font-bold text-rose-400 uppercase tracking-widest block mb-2">Net Balance Due</span>
-                        <p className="text-4xl font-black text-rose-600 mb-4">₹{selectedBooking.financials.balance?.toLocaleString()}</p>
-                        <button 
-                            onClick={() => {
-                                setPaymentForm({ amount: selectedBooking.financials.balance || 0, mode: 'Cash' });
-                                setIsCollectPaymentOpen(true);
-                            }}
-                            className="w-full bg-[#1A2B48] text-white py-4 font-black text-xs uppercase shadow-xl hover:bg-[#253d66] transition-all"
-                        >
-                            Collect Payment
-                        </button>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-3">
-                        <ActionButton 
-                            icon={<CheckCircle2 size={18} />} 
-                            label="Mark Check-In" 
-                            color="bg-emerald-600" 
-                            onClick={() => setIsCheckInModalOpen(true)}
-                            disabled={selectedBooking.status !== 'Confirmed' && selectedBooking.status !== 'Pending'}
-                        />
-                        <ActionButton 
-                            icon={<Printer size={18} />} 
-                            label="Print Final Bill" 
-                            color="bg-indigo-600" 
-                            onClick={() => handlePrint(selectedBooking)}
-                        />
-                        <ActionButton 
-                            icon={<CalendarPlus size={18} />} 
-                            label="Extend Stay" 
-                            color="bg-cyan-700 hover:bg-cyan-800" 
-                            onClick={() => {
-                              const currOut = selectedBooking.checkOutDate ? new Date(selectedBooking.checkOutDate).toISOString().split('T')[0] : '';
-                              const nextDay = currOut ? new Date(new Date(currOut).getTime() + 86400000).toISOString().split('T')[0] : '';
-                              setExtendForm({ newCheckOutDate: nextDay, additionalTariff: '' });
-                              setIsExtendStayOpen(true);
-                            }}
-                            disabled={selectedBooking.status === 'Checked-Out' || selectedBooking.status === 'Cancelled'}
-                        />
-                        <ActionButton 
-                            icon={<Utensils size={18} />} 
-                            label="🍽️ Food Bill · KOT · Print" 
-                            color="bg-amber-600 hover:bg-amber-700" 
-                            onClick={() => openFoodBillModal(selectedBooking)}
-                        />
-                        <ActionButton 
-                            icon={<LogOut size={18} />} 
-                            label="Complete Checkout" 
-                            color="bg-rose-600" 
-                            onClick={() => handleCheckOut(selectedBooking._id)}
-                            disabled={selectedBooking.status !== 'Checked-In'}
-                        />
-                        <ActionButton 
-                            icon={<FileEdit size={18} />} 
-                            label="Amend / Request Super Admin Access" 
-                            color="bg-amber-600 hover:bg-amber-700" 
-                            onClick={() => {
-                                setAmendBooking(selectedBooking);
-                                setAmendReason('');
-                                setIsAmendModalOpen(true);
-                            }}
-                        />
-
-                        {/* Super Admin Exclusive Feature Suite (Hidden for Normal Admin) */}
-                        {isSuperAdmin && (
-                            <div className="pt-3 border-t-2 border-dashed border-amber-300/80 mt-2 space-y-2.5 bg-amber-50/70 p-3 rounded-sm border border-amber-200 animate-in fade-in duration-200">
-                                <div className="flex items-center gap-1.5 text-amber-900 text-[10px] font-black uppercase tracking-widest pb-1 border-b border-amber-200">
-                                    <ShieldCheck size={14} className="text-amber-600" />
-                                    <span>Super Admin Elevated Controls</span>
-                                </div>
-                                <ActionButton 
-                                    icon={<Edit3 size={18} />} 
-                                    label="Edit Booking Details" 
-                                    color="bg-blue-600 hover:bg-blue-700" 
-                                    onClick={() => openEditBookingModal(selectedBooking)}
-                                />
-                                <ActionButton 
-                                    icon={<CreditCard size={18} />} 
-                                    label="Manage Payments & Modes" 
-                                    color="bg-purple-700 hover:bg-purple-800" 
-                                    onClick={() => setIsManagePaymentsOpen(true)}
-                                />
-                                <button
-                                    type="button"
-                                    onClick={() => handleDeleteBooking(selectedBooking._id)}
-                                    className="w-full flex items-center justify-center gap-2 bg-red-800 hover:bg-red-900 text-white p-3.5 rounded-sm font-black text-xs uppercase tracking-wider shadow-lg border border-red-700 hover:scale-[1.01] active:scale-[0.99] transition-all"
-                                >
-                                    <Trash2 size={16} /> Delete Booking (Super Admin)
-                                </button>
-                            </div>
-                        )}
-                    </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+      {roomMoveFor && (
+        <RoomMove
+          booking={roomMoveFor}
+          onClose={() => setRoomMoveFor(null)}
+          onDone={(updated) => {
+            setRoomMoveFor(null);
+            setSelectedBooking(updated);
+            fetchData();
+            fetchSupportData();
+            const last = (updated.roomMoves || []).slice(-1)[0];
+            alert(`✅ Guest moved to room ${last ? last.toRoom : updated.roomUnit?.roomNumber}.${last && last.oldRoomStatus ? `\nRoom ${last.fromRoom} is now ${last.oldRoomStatus}.` : ''}`);
+          }}
+        />
       )}
 
       {/* Check-In Modal */}
@@ -3891,7 +3651,7 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                     Mandatory Room Inspection
                   </h3>
                   <p className="text-xs text-slate-500 font-bold mt-0.5">
-                    Pre-checkout verification & housekeeping clearance
+                    {inspectionBooking.status === 'Checked-Out' ? 'Guest was checked out automatically — record the room inspection' : 'Pre-checkout verification & housekeeping clearance'}
                   </p>
                 </div>
               </div>
@@ -4107,7 +3867,7 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                       : 'bg-slate-300 text-slate-500 cursor-not-allowed'
                   }`}
                 >
-                  {isSubmittingCheckout ? 'Processing...' : 'Confirm Inspection & Finalize Checkout'}
+                  {isSubmittingCheckout ? 'Processing...' : (inspectionBooking.status === 'Checked-Out' ? 'Save Room Inspection' : 'Confirm Inspection & Finalize Checkout')}
                 </button>
               </div>
             </form>
