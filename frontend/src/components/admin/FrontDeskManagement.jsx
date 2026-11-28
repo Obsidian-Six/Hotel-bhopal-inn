@@ -34,7 +34,8 @@ const FrontDeskManagement = ({ isSuperAdmin: propIsSuperAdmin, role = 'Admin' } 
   const isSuperAdmin = propIsSuperAdmin !== undefined ? propIsSuperAdmin : authIsSuperAdmin;
   const [bookings, setBookings] = useState([]);
   const [foodBillFor, setFoodBillFor] = useState(null);
-  const [roomMoveFor, setRoomMoveFor] = useState(null); // booking being moved to another room // Food Bill screen: { id } of the guest booking
+  const [roomMoveFor, setRoomMoveFor] = useState(null); // booking being moved to another room
+  const [reviewAlert, setReviewAlert] = useState(null); // open negative OTA reviews summary // Food Bill screen: { id } of the guest booking
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({ checkIns: 0, checkOuts: 0, inHouse: 0, available: 0 });
   const [selectedBooking, setSelectedBooking] = useState(null);
@@ -975,6 +976,10 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
     }
   };
 
+  useEffect(() => {
+    const loadRev = () => axios.get(`${API_BASE}/api/guest-reviews/summary`).then(r => setReviewAlert(r.data)).catch(() => {});
+    loadRev(); const t = setInterval(loadRev, 60000); return () => clearInterval(t);
+  }, []);
   // New Food Bill screen (items, KOT, print, room bill). { id } = opened from a guest's journey.
   const openFoodBillModal = (booking = null) => {
     setFoodBillFor({ id: booking ? booking._id : '' });
@@ -1779,6 +1784,15 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
           })}
         </div>
       </div>
+
+      {/* Red banner: negative OTA reviews waiting for action */}
+      {reviewAlert && reviewAlert.openNegative > 0 && (
+        <div className="bg-rose-600 text-white rounded-lg shadow p-3 sm:p-4 flex items-center gap-3">
+          <AlertTriangle size={26} className="shrink-0" />
+          <div className="text-sm"><p className="font-black">{reviewAlert.openNegative} negative review{reviewAlert.openNegative > 1 ? 's' : ''} need action{reviewAlert.overdue ? ` · ${reviewAlert.overdue} overdue` : ''}</p>
+            <p className="opacity-90 text-xs">{reviewAlert.items.slice(0, 3).map(r => `${r.platform}${r.rating ? ` ${r.rating}/${r.outOf}` : ''} · ${r.guestName || 'guest'}`).join('  |  ')} — open Guest Reviews in the menu.</p></div>
+        </div>
+      )}
 
       {/* Needs attention: overdue checkouts and inspections pending after auto checkout */}
       {(() => {

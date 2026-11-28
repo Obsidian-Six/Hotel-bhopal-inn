@@ -13,6 +13,7 @@ import FrontDeskManagement from '@/components/admin/FrontDeskManagement';
 import FinanceManagement from '@/components/admin/FinanceManagement';
 import StockInventory from '@/components/admin/StockInventory';
 import BookingEmailLink from '@/components/admin/BookingEmailLink';
+import GuestReviews from '@/components/admin/GuestReviews';
 import ChangePassword from '@/components/admin/ChangePassword';
 import ReelManagement from '@/components/admin/ReelManagement';
 import FoodMenuManagement from '@/components/admin/FoodMenuManagement';
@@ -20,7 +21,7 @@ import PostManagement from '@/components/admin/PostManagement';
 import FrontDeskAnalytics from '@/components/admin/FrontDeskAnalytics';
 import AmendmentsManagement from '@/components/admin/AmendmentsManagement';
 import { socket } from '@/lib/socket';
-import { Tag, Calendar, Users, IndianRupee, Film, Utensils, Camera, TrendingUp, Menu, X as CloseIcon, Package, Mail } from 'lucide-react';
+import { Tag, Calendar, Users, IndianRupee, Film, Utensils, Camera, TrendingUp, Menu, X as CloseIcon, Package, Mail, MessageSquareWarning } from 'lucide-react';
 
 const AdminDashboard = ({ portalMode }) => {
   const { user: authUser, logout, isSuperAdmin: authIsSuperAdmin } = useAuth();
@@ -46,7 +47,7 @@ const AdminDashboard = ({ portalMode }) => {
   const [navOpen, setNavOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
   const goTab = (tab) => { setActiveTab(tab); setNavOpen(false); };
-  const TAB_LABELS = { hero: 'Hero Slider', rooms: 'Room Management', banquet: 'Banquet & Events', offers: 'Special Offers', bookings: 'Front Desk', analytics: 'Front Desk Analytics', inventory: 'Inventory Calendar', finance: 'Finance Audit', stock: 'Stock Inventory', mail: 'Booking Email', amendments: 'Amendments', reels: 'Video Reels', menu: 'Food Menu', posts: 'Posts' };
+  const TAB_LABELS = { hero: 'Hero Slider', rooms: 'Room Management', banquet: 'Banquet & Events', offers: 'Special Offers', bookings: 'Front Desk', analytics: 'Front Desk Analytics', inventory: 'Inventory Calendar', finance: 'Finance Audit', stock: 'Stock Inventory', mail: 'Booking Email', greviews: 'Guest Reviews', amendments: 'Amendments', reels: 'Video Reels', menu: 'Food Menu', posts: 'Posts' };
   const [images, setImages] = useState([]);
   const [selectedFile, setSelectedFile] = useState(null);
   const [title, setTitle] = useState('');
@@ -252,6 +253,13 @@ const AdminDashboard = ({ portalMode }) => {
             <Package size={18} className="shrink-0 text-sky-400" />
             <span className="truncate">Stock Inventory</span>
           </button>
+          <button 
+            onClick={() => goTab('greviews')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-sm text-xs font-bold uppercase tracking-wider transition-all ${activeTab === 'greviews' ? 'bg-[#BFA37E] text-white shadow-md' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}
+          >
+            <MessageSquareWarning size={18} className="shrink-0 text-rose-400" />
+            <span className="truncate">Guest Reviews</span>
+          </button>
           {isSuperAdminView && (
             <button 
               onClick={() => goTab('mail')}
@@ -438,6 +446,8 @@ const AdminDashboard = ({ portalMode }) => {
             <StockInventory isSuperAdmin={isSuperAdminView} />
           ) : activeTab === 'mail' && isSuperAdminView ? (
             <BookingEmailLink />
+          ) : activeTab === 'greviews' ? (
+            <GuestReviews />
           ) : activeTab === 'amendments' ? (
             <AmendmentsManagement isSuperAdmin={isSuperAdminView} />
           ) : activeTab === 'reels' ? (

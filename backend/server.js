@@ -100,6 +100,7 @@ const postRoutes = require('./routes/postRoutes');
 const amendmentRoutes = require('./routes/amendmentRoutes');
 const stockRoutes = require('./routes/stockRoutes');
 const mailRoutes = require('./routes/mailRoutes');
+const guestReviewRoutes = require('./routes/guestReviewRoutes');
 
 app.use('/api/hero-images', heroRoutes);
 app.use('/api/rooms', roomRoutes);
@@ -117,6 +118,7 @@ app.use('/api/reels', reelRoutes);
 app.use('/api/menu', menuRoutes);
 app.use('/api/stock', stockRoutes);
 app.use('/api/mail', mailRoutes);
+app.use('/api/guest-reviews', guestReviewRoutes);
 app.use('/api/posts', postRoutes);
 app.use('/api/amendments', amendmentRoutes);
 
