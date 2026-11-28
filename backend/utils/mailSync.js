@@ -56,30 +56,35 @@ const syncNow = async ({ io, full = false } = {}) => {
                 range = await client.search({ uid: `${link.lastSeenUid + 1}:*` }, { uid: true }) || [];
                 range = range.filter(u => u > link.lastSeenUid);
             }
-            // Look at headers first, then download only OTA emails
+            // Look at headers first, then download only OTA emails we don't have yet (newest first)
             const wanted = [];
             let maxUid = link.lastSeenUid;
             for (let i = 0; i < range.length; i += 200) {
                 const chunk = range.slice(i, i + 200);
+                const batch = [];
                 for await (const m of client.fetch(chunk, { uid: true, envelope: true }, { uid: true })) {
                     out.scanned++;
                     if (m.uid > maxUid) maxUid = m.uid;
                     const fromAddr = (m.envelope.from || []).map(a => a.address || '').join(',');
                     const fromName = (m.envelope.from || []).map(a => a.name || '').join(',');
                     if (!platformOf(fromAddr + ' ' + fromName) || MARKETING.test(fromAddr)) continue;
-                    wanted.push(m.uid);
+                    batch.push({ uid: m.uid, mid: m.envelope.messageId || `uid-${link.uidValidity}-${m.uid}` });
+                }
+                if (batch.length) {
+                    const have = new Set((await OtaEmail.find({ messageId: { $in: batch.map(x => x.mid) } }).select('messageId').lean()).map(x => x.messageId));
+                    batch.forEach(x => { if (!have.has(x.mid)) wanted.push(x); });
                 }
             }
-            for (const uid of wanted) {
-                const msg = await client.fetchOne(String(uid), { source: true, envelope: true }, { uid: true });
+            wanted.sort((a, b) => b.uid - a.uid);
+            for (const { uid, mid } of wanted) {
+                const msg = await client.fetchOne(String(uid), { source: true }, { uid: true });
                 if (!msg) continue;
-                const mid = msg.envelope.messageId || `uid-${link.uidValidity}-${uid}`;
                 if (await OtaEmail.exists({ messageId: mid })) continue;
                 const p = await simpleParser(msg.source);
                 const from = p.from?.text || '';
                 const platform = platformOf(from) || 'Other';
                 const text = String(p.text || '').slice(0, 30000);
-                const doc = await OtaEmail.create({
+                await OtaEmail.create({
                     messageId: mid, uid, platform, kind: kindFromSubject(platform, p.subject), from, to: p.to?.text || '',
                     subject: p.subject || '', date: p.date || new Date(), text, html: String(p.html || '').slice(0, 120000)
                 });
