@@ -99,6 +99,7 @@ const menuRoutes = require('./routes/menuRoutes');
 const postRoutes = require('./routes/postRoutes');
 const amendmentRoutes = require('./routes/amendmentRoutes');
 const stockRoutes = require('./routes/stockRoutes');
+const mailRoutes = require('./routes/mailRoutes');
 
 app.use('/api/hero-images', heroRoutes);
 app.use('/api/rooms', roomRoutes);
@@ -115,6 +116,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/reels', reelRoutes);
 app.use('/api/menu', menuRoutes);
 app.use('/api/stock', stockRoutes);
+app.use('/api/mail', mailRoutes);
 app.use('/api/posts', postRoutes);
 app.use('/api/amendments', amendmentRoutes);
 
@@ -144,5 +146,7 @@ server.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
     // Auto checkout: 10 AM on checkout day (9 PM for same-day stays), every 5 minutes. AUTO_CHECKOUT=off disables it.
     if (process.env.AUTO_CHECKOUT !== 'off') require('./utils/autoCheckout').startAutoCheckout(app);
+    // Hotel inbox reader (OTA bookings + reviews). MAIL_SYNC=off disables it.
+    if (process.env.MAIL_SYNC !== 'off') require('./utils/mailSync').startMailSync(app);
 });
 
