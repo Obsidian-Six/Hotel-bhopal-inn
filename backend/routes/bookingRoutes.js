@@ -228,6 +228,20 @@ router.post('/walk-in', protect, admin, async (req, res) => {
             initialStatus = immediateCheckIn ? 'Checked-In' : 'Confirmed';
         }
 
+        // OTA booking already imported from the hotel email? Don't make a second copy.
+        const OTA_SET = ['MakeMyTrip', 'Goibibo', 'Booking.com', 'Agoda', 'Airbnb', 'OTA'];
+        if (!req.body.force && OTA_SET.includes(source) && guestDetails?.firstName && checkInDate) {
+            const first = String(guestDetails.firstName).trim().split(/\s+/)[0].replace(/[^A-Za-z]/g, '');
+            if (first.length >= 3) {
+                const day = String(checkInDate).slice(0, 10);
+                const lo = new Date(new Date(`${day}T12:00:00+05:30`).getTime() - 36 * 3600000), hi = new Date(lo.getTime() + 72 * 3600000);
+                const dup = await Booking.findOne({ 'otaImport.importedAt': { $ne: null }, status: { $in: ['Pending', 'Confirmed'] },
+                    source: { $in: OTA_SET }, 'guestDetails.firstName': new RegExp('^' + first, 'i'), checkInDate: { $gte: lo, $lte: hi } });
+                if (dup) return res.status(409).json({ otaDuplicate: true, existingId: dup._id,
+                    message: `${dup.guestDetails.firstName} ${dup.guestDetails.lastName}'s ${dup.otaPlatform || dup.source} booking (${dup.otaReferenceId}) is already in the system from the booking email. Check in that booking from Arrivals instead of making a new one.` });
+            }
+        }
+
         const totalAmt = financials ? Number(financials.totalAmount || financials.roomTariff || 0) : 0;
         const paidAmt = financials ? Number(financials.amountPaid || 0) : 0;
         const balAmt = Math.max(0, totalAmt - paidAmt);
@@ -512,6 +526,9 @@ router.post('/:id/check-in', protect, admin, async (req, res) => {
         if (!booking) return res.status(404).json({ message: 'Booking not found' });
         if (!roomUnit) return res.status(400).json({ message: 'Room unit assignment required for check-in' });
 
+        const phone = String(req.body.phone || '').trim();
+        if (phone) booking.guestDetails.phone = phone;
+        else if (booking.guestDetails.phone === 'Not given') return res.status(400).json({ message: "Enter the guest's mobile number (the OTA did not share it)" });
         booking.status = 'Checked-In';
         booking.roomUnit = roomUnit;
         booking.guestDetails.idProof = idProof;

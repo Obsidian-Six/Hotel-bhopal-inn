@@ -33,6 +33,23 @@ const BookingEmailLink = () => {
     finally { setBusy(false); }
   };
 
+  const [rm, setRm] = useState(null);
+  const loadMap = () => axios.get(`${API}/api/mail/room-map`).then(r => setRm(r.data)).catch(() => {});
+  useEffect(() => { loadMap(); }, []);
+  const setMap = async (text, category) => {
+    try { const r = await axios.put(`${API}/api/mail/room-map`, { text, category }); setMsg({ ok: true, t: `Saved. ${r.data.moved} upcoming booking(s) moved to this room type.` }); loadMap(); }
+    catch (e) { setMsg({ ok: false, t: e.response?.data?.message || 'Could not save' }); }
+  };
+  const importNow = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await axios.post(`${API}/api/mail/process`, {});
+      const t = Object.entries(r.data || {}).map(([k, v]) => `${v} ${k}`).join(' · ');
+      setMsg({ ok: true, t: t ? `Done: ${t}` : 'Nothing new to import.' }); loadMap();
+    } catch (e) { setMsg({ ok: false, t: e.response?.data?.message || 'Import failed' }); }
+    finally { setBusy(false); }
+  };
+
   const byPlatform = {};
   (st?.counts || []).forEach(c => { byPlatform[c.platform] = byPlatform[c.platform] || {}; byPlatform[c.platform][c.kind] = c.n; });
   const linked = st && st.enabled && st.hasPassword;
@@ -64,6 +81,7 @@ const BookingEmailLink = () => {
         <div className="flex flex-wrap gap-2 mt-4">
           <button disabled={busy || !email || (!pass && !st?.hasPassword)} onClick={save} className="bg-[#1A2B48] text-white px-5 py-3 rounded-lg font-black uppercase text-xs disabled:opacity-40">{busy ? 'Please wait…' : 'Test & Save'}</button>
           {linked && <button disabled={busy} onClick={syncNow} className="bg-white border-2 border-slate-200 px-5 py-3 rounded-lg font-black uppercase text-xs flex items-center gap-2 disabled:opacity-40"><RefreshCw size={14} />Check now</button>}
+          {linked && <button disabled={busy} onClick={importNow} className="bg-emerald-600 text-white px-5 py-3 rounded-lg font-black uppercase text-xs disabled:opacity-40">Import bookings & reviews now</button>}
         </div>
         {msg && <p className={`mt-3 text-sm font-bold ${msg.ok ? 'text-emerald-700' : 'text-rose-600'}`}>{msg.t}</p>}
         <p className="text-xs text-slate-500 mt-4">The App Password only lets the software read email. It is stored encrypted and is never shown again. You can cancel it any time in your Google account (Security → App passwords).</p>
@@ -80,6 +98,24 @@ const BookingEmailLink = () => {
               ))}</tbody>
             </table>
           )}
+        </div>
+      )}
+
+      {linked && rm && rm.map.length > 0 && (
+        <div className="bg-white rounded-lg shadow p-5 sm:p-6">
+          <h3 className="text-sm font-black uppercase text-slate-600">OTA room names → your room types</h3>
+          <p className="text-xs text-slate-500 mt-1 mb-3">Each OTA calls your rooms by its own name. Pick which of your room types each one is. Rows in amber are still a guess.</p>
+          <div className="space-y-2">
+            {rm.map.map(m => (
+              <div key={m.platform + m.text} className={`flex flex-col sm:flex-row sm:items-center gap-2 p-3 rounded-lg border-2 ${m.confirmed ? 'border-slate-200' : 'border-amber-300 bg-amber-50'}`}>
+                <div className="flex-1 text-sm"><span className="text-[10px] font-black uppercase bg-[#1A2B48] text-white px-1.5 py-0.5 rounded mr-2">{m.platform}</span><b>{m.label}</b> <span className="text-xs text-slate-500">· {m.bookings} booking(s)</span></div>
+                <select value={m.confirmed ? m.category : ''} onChange={e => e.target.value && setMap(m.text, e.target.value)} className="border-2 border-slate-200 rounded-lg p-2 text-sm font-bold min-w-[200px]">
+                  <option value="">{m.confirmed ? '' : `Guess: ${(rm.rooms.find(r => r._id === m.category) || {}).name || '—'} (pick to confirm)`}</option>
+                  {rm.rooms.map(r => <option key={r._id} value={r._id}>{r.name}</option>)}
+                </select>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>

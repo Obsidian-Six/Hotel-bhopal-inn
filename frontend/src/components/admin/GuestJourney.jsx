@@ -135,6 +135,30 @@ const GuestJourney = ({
             </div>
           )}
 
+          {/* From the OTA email */}
+          {b.otaImport?.importedAt && (
+            <div className={`border-2 p-3 rounded-lg text-sm ${b.otaImport.prepaid ? 'bg-emerald-50 border-emerald-400 text-emerald-900' : 'bg-sky-50 border-sky-300 text-sky-900'}`}>
+              <div className="flex flex-wrap items-center gap-2 font-black">
+                <span className="text-[10px] uppercase px-2 py-0.5 rounded bg-[#1A2B48] text-white">{b.otaPlatform || b.source}</span>
+                <span>Booking ID {b.otaReferenceId}</span>
+                {b.otaImport.prepaid
+                  ? <span className="text-[10px] uppercase px-2 py-0.5 rounded bg-emerald-600 text-white">Prepaid online · don't charge the guest for the room</span>
+                  : b.otaImport.paymentNote && <span className="text-[10px] uppercase px-2 py-0.5 rounded bg-amber-500 text-slate-900">{b.otaImport.paymentNote}</span>}
+              </div>
+              <div className="mt-1 text-xs flex flex-wrap gap-x-4 gap-y-1">
+                {b.otaImport.roomTypeText && <span>OTA room: <b>{b.otaImport.roomTypeText}</b></span>}
+                {b.otaImport.guestPaid > 0 && <span>Guest paid OTA: <b>{inr(b.otaImport.guestPaid)}</b></span>}
+                {b.otaImport.hotelGets > 0 && <span>Hotel gets: <b>{inr(b.otaImport.hotelGets)}</b></span>}
+                {b.otaImport.hourly && <span className="font-black">Hourly booking</span>}
+              </div>
+              {b.otaImport.prepaid && upcoming && <p className="mt-1 text-xs">At check-in the software records the OTA payment by itself.</p>}
+              {b.otaImport.needsDetails && <p className="mt-1 text-xs font-black text-amber-800">⚠ {b.otaImport.note || 'Check the extranet for full details.'}</p>}
+              {b.otaImport.cancelRequested && <p className="mt-1 text-xs font-black text-rose-700">⚠ Guest asked to cancel for free: reply in the Booking.com extranet within 12 hours.</p>}
+              {b.otaImport.lastMessage && <p className="mt-1 text-xs">Guest message: "{b.otaImport.lastMessage}"</p>}
+              {b.guestDetails?.phone === 'Not given' && <p className="mt-1 text-xs font-black">Mobile number not shared by the OTA: ask the guest at check-in.</p>}
+            </div>
+          )}
+
           {/* Money + guest */}
           <div className="grid grid-cols-3 gap-2 sm:gap-3">
             <div className="bg-white rounded-lg border border-slate-200 p-3 text-center"><div className="text-[10px] font-bold uppercase text-slate-400">Total bill</div><div className="text-base sm:text-2xl font-black text-[#1A2B48]">{inr(f.totalAmount)}</div></div>
@@ -143,7 +167,7 @@ const GuestJourney = ({
           </div>
 
           <div className="bg-white rounded-lg border border-slate-200 p-3 flex flex-wrap items-center gap-2 text-sm">
-            {b.guestDetails?.phone && <a href={`tel:${b.guestDetails.phone}`} className="flex items-center gap-1.5 font-bold text-[#1A2B48] bg-slate-100 px-3 py-1.5 rounded-full"><Phone size={14} />{b.guestDetails.phone}</a>}
+            {b.guestDetails?.phone && b.guestDetails.phone !== 'Not given' && <a href={`tel:${b.guestDetails.phone}`} className="flex items-center gap-1.5 font-bold text-[#1A2B48] bg-slate-100 px-3 py-1.5 rounded-full"><Phone size={14} />{b.guestDetails.phone}</a>}
             {b.guestDetails?.email && <span className="text-slate-600 text-xs">{b.guestDetails.email}</span>}
             <span className="text-[10px] font-black uppercase bg-amber-100 text-amber-900 px-2 py-1 rounded">Meal: {b.roomPlan || 'EP'}</span>
             <span className="text-[10px] font-black uppercase bg-blue-100 text-blue-900 px-2 py-1 rounded">{b.source || 'Walk-in'}{b.otaReferenceId ? ` #${b.otaReferenceId}` : ''}</span>

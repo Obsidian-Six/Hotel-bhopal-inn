@@ -115,6 +115,24 @@ const BookingSchema = new mongoose.Schema({
         inspectedAt: { type: Date },
         pending: { type: Boolean, default: false } // auto checkout: inspection still to be filled
     },
+    // Filled when the booking came from an OTA email (MakeMyTrip/Goibibo, Booking.com, Agoda, Airbnb)
+    otaImport: {
+        email: { type: mongoose.Schema.Types.ObjectId, ref: 'OtaEmail' },
+        prepaid: { type: Boolean, default: false },   // guest already paid the OTA: don't charge the guest for the room
+        paymentNote: { type: String, default: '' },
+        guestPaid: { type: Number, default: 0 },      // what the guest paid the OTA
+        hotelGets: { type: Number, default: 0 },      // what the OTA pays the hotel
+        roomTypeText: { type: String, default: '' },  // room name as the OTA wrote it
+        roomMapped: { type: Boolean, default: false },
+        needsDetails: { type: Boolean, default: false }, // Booking.com: details only in the extranet
+        cancelRequested: { type: Boolean, default: false },
+        hourly: { type: Boolean, default: false },
+        linked: { type: Boolean, default: false },    // matched to a booking staff had typed in
+        note: { type: String, default: '' },
+        lastMessage: { type: String, default: '' },
+        cancelledAt: { type: Date },
+        importedAt: { type: Date }
+    },
     // Auto checkout (10 AM on checkout day; 9 PM for same-day stays)
     autoCheckedOut: { type: Boolean, default: false },
     checkoutOverdue: { type: Boolean, default: false }, // past checkout time but balance due, so not auto checked out

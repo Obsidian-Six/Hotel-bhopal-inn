@@ -10,6 +10,8 @@ const mailLinkSchema = new mongoose.Schema({
     lastError: { type: String, default: '' },
     lastSeenUid: { type: Number, default: 0 },
     uidValidity: { type: String, default: '' },
-    backfillDone: { type: Boolean, default: false }
+    backfillDone: { type: Boolean, default: false },
+    // OTA room name (lower case) → hotel room type
+    roomMap: [{ text: String, category: { type: mongoose.Schema.Types.ObjectId, ref: 'Room' } }]
 }, { timestamps: true });
 module.exports = mongoose.model('MailLink', mailLinkSchema);

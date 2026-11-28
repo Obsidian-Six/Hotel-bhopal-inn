@@ -470,6 +470,15 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
     e.preventDefault();
     try {
       await axios.post(`${API_BASE}/api/bookings/${selectedBooking._id}/check-in`, checkInForm);
+      // Prepaid OTA booking (from the booking email): record the OTA payment so the guest is not charged
+      const oi = selectedBooking.otaImport;
+      const due = Number(selectedBooking.financials?.balance) || 0;
+      if (oi?.importedAt && oi.prepaid && due > 0) {
+        try {
+          await axios.post(`${API_BASE}/api/bookings/${selectedBooking._id}/collect-payment`, { amount: due, mode: 'OTA', staff: user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'FrontDesk' : 'FrontDesk' });
+        } catch (pe) { alert('Checked in, but the OTA payment could not be recorded. Use Collect → OTA.'); }
+      }
+      setCheckInForm({ roomUnit: '', idProof: '', phone: '' });
       fetchData();
       setIsCheckInModalOpen(false);
       setIsDetailOpen(false);
@@ -585,7 +594,14 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
         const leader = (res.data.bookings || []).find(b => b.groupLeader) || (res.data.bookings || [])[0];
         res = { data: { ...leader, numberOfRooms: res.data.rooms, financials: { ...(leader?.financials || {}), totalAmount: res.data.total } } };
       } else {
-        res = await axios.post(`${API_BASE}/api/bookings/walk-in`, payload);
+        try {
+          res = await axios.post(`${API_BASE}/api/bookings/walk-in`, payload);
+        } catch (wErr) {
+          if (wErr.response?.status === 409 && wErr.response?.data?.otaDuplicate) {
+            if (!window.confirm(`${wErr.response.data.message}\n\nOK = make a new booking anyway\nCancel = stop and use the existing booking`)) return;
+            res = await axios.post(`${API_BASE}/api/bookings/walk-in`, { ...payload, force: true });
+          } else throw wErr;
+        }
       }
 
       setIsWalkInOpen(false);
@@ -1933,11 +1949,14 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                   <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                     <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${st}`}>{booking.status}</span>
                     <span className="text-[9px] font-bold uppercase text-slate-500">{booking.source}</span>
+                    {booking.otaImport?.importedAt && <span className={`text-[9px] font-black uppercase px-1.5 rounded ${booking.otaImport.prepaid ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'}`}>{booking.otaImport.prepaid ? 'Prepaid' : 'From email'}</span>}
+                    {booking.otaImport?.needsDetails && <span className="text-[9px] font-black uppercase bg-amber-100 text-amber-800 px-1.5 rounded">Check extranet</span>}
+                    {booking.otaImport?.cancelRequested && <span className="text-[9px] font-black uppercase bg-rose-100 text-rose-800 px-1.5 rounded">Cancel request</span>}
                     {booking.groupSize > 1 && <span className="text-[9px] font-black uppercase bg-violet-100 text-violet-800 px-1.5 rounded">Group</span>}
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  {due === null ? <span className="text-[10px] font-black text-violet-700">GROUP BILL</span> : due > 0 ? <span className="text-sm font-black text-rose-600">₹{due.toLocaleString('en-IN')}</span> : <span className="text-xs font-black text-emerald-600">PAID ✓</span>}
+                  {due === null ? <span className="text-[10px] font-black text-violet-700">GROUP BILL</span> : (due > 0 && booking.otaImport?.prepaid && ['Confirmed','Pending'].includes(booking.status)) ? <span className="text-[10px] font-black text-emerald-700">PAID TO OTA</span> : due > 0 ? <span className="text-sm font-black text-rose-600">₹{due.toLocaleString('en-IN')}</span> : <span className="text-xs font-black text-emerald-600">PAID ✓</span>}
                   <ChevronRight size={18} className="text-slate-300 ml-auto mt-1" />
                 </div>
               </button>
@@ -1996,6 +2015,11 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                     }`}>
                       {booking.source}
                     </span>
+                    <div className="flex gap-1 justify-center mt-1 flex-wrap">
+                    {booking.otaImport?.importedAt && <span className={`text-[9px] font-black uppercase px-1.5 rounded ${booking.otaImport.prepaid ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'}`}>{booking.otaImport.prepaid ? 'Prepaid' : 'From email'}</span>}
+                    {booking.otaImport?.needsDetails && <span className="text-[9px] font-black uppercase bg-amber-100 text-amber-800 px-1.5 rounded">Check extranet</span>}
+                    {booking.otaImport?.cancelRequested && <span className="text-[9px] font-black uppercase bg-rose-100 text-rose-800 px-1.5 rounded">Cancel request</span>}
+                    </div>
                   </td>
                   <td className="px-6 py-5 text-center">
                     <span className={`whitespace-nowrap inline-block px-3.5 py-1 rounded-full text-[10px] font-black uppercase shadow-sm ${
@@ -2160,6 +2184,20 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                   </p>
                 )}
               </div>
+              {selectedBooking.otaImport?.importedAt && (
+                <div className={`p-3 rounded text-xs font-bold ${selectedBooking.otaImport.prepaid ? 'bg-emerald-50 text-emerald-800 border border-emerald-300' : 'bg-sky-50 text-sky-800 border border-sky-300'}`}>
+                  {selectedBooking.otaPlatform || selectedBooking.source} · {selectedBooking.otaReferenceId}
+                  {selectedBooking.otaImport.prepaid ? ` · Prepaid online: the OTA payment of ₹${Number(selectedBooking.financials?.balance || 0).toLocaleString('en-IN')} is recorded automatically. Don't charge the guest for the room.` : ` · ${selectedBooking.otaImport.paymentNote || 'Collect payment as usual'}`}
+                </div>
+              )}
+              {selectedBooking.guestDetails?.phone === 'Not given' && (
+                <div>
+                  <label className="block text-[10px] font-black text-slate-400 uppercase mb-2">Guest Mobile Number</label>
+                  <input type="tel" inputMode="numeric" placeholder="10-digit mobile"
+                    className="w-full border-2 border-slate-200 p-4 text-sm focus:outline-none focus:border-emerald-500 transition-all"
+                    value={checkInForm.phone || ''} onChange={e => setCheckInForm({ ...checkInForm, phone: e.target.value })} required />
+                </div>
+              )}
               <div>
                 <label className="block text-[10px] font-black text-slate-400 uppercase mb-2">ID Proof Number</label>
                 <input 

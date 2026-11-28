@@ -68,4 +68,48 @@ router.get('/emails/:id', protect, superAdmin, async (req, res) => {
     res.json(req.query.html ? e : { ...e.toObject(), html: undefined });
 });
 
+// Read saved emails again and import bookings / reviews (all = redo every email)
+router.post('/process', protect, superAdmin, async (req, res) => {
+    try {
+        const { processPending } = require('../utils/otaImport');
+        if (req.body.all) await OtaEmail.updateMany({}, { $set: { processed: false } });
+        res.json(await processPending(req.app.get('socketio')));
+    } catch (err) { res.status(500).json({ message: err.message }); }
+});
+
+// OTA room names seen in booking emails and which hotel room type each one goes to
+router.get('/room-map', protect, superAdmin, async (req, res) => {
+    const Booking = require('../models/Booking');
+    const Room = require('../models/Room');
+    const { roomFor } = require('../utils/otaImport');
+    const seen = await Booking.aggregate([
+        { $match: { 'otaImport.roomTypeText': { $nin: ['', null] } } },
+        { $group: { _id: { t: { $toLower: '$otaImport.roomTypeText' }, p: '$otaPlatform' }, n: { $sum: 1 }, sample: { $first: '$otaImport.roomTypeText' } } }
+    ]);
+    const rooms = await Room.find().select('title');
+    const out = [];
+    for (const s of seen) {
+        const r = await roomFor(s._id.t);
+        out.push({ text: s._id.t, label: s.sample, platform: s._id.p, bookings: s.n, category: r.id, confirmed: r.mapped });
+    }
+    res.json({ rooms: rooms.map(r => ({ _id: r._id, name: r.title })), map: out.sort((a, b) => b.bookings - a.bookings) });
+});
+router.put('/room-map', protect, superAdmin, async (req, res) => {
+    try {
+        const Booking = require('../models/Booking');
+        const text = String(req.body.text || '').trim().toLowerCase();
+        const category = req.body.category;
+        if (!text || !category) return res.status(400).json({ message: 'Pick a room type' });
+        const link = await MailLink.findOne();
+        if (!link) return res.status(400).json({ message: 'Link the email first' });
+        link.roomMap = (link.roomMap || []).filter(m => m.text !== text).concat([{ text, category }]);
+        await link.save();
+        // Move upcoming imported bookings with this OTA room name (not yet checked in) to the chosen type
+        const r = await Booking.updateMany(
+            { 'otaImport.roomTypeText': new RegExp('^' + text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i'), status: { $in: ['Pending', 'Confirmed'] }, roomUnit: null },
+            { $set: { roomCategory: category, 'otaImport.roomMapped': true } });
+        res.json({ message: 'Saved', moved: r.modifiedCount });
+    } catch (err) { res.status(500).json({ message: err.message }); }
+});
+
 module.exports = router;

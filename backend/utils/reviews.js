@@ -9,8 +9,9 @@ const BAD_WORDS = ['dirty', 'unclean', 'not clean', 'smell', 'stink', 'cockroach
     'cheat', 'fraud', 'overcharg', 'refund', 'misbehav', 'stain', 'hair on', 'never again', 'not recommend', "don't recommend", 'do not recommend',
     'waste of money', 'bad experience', 'poor service', 'very bad', 'gandi', 'ganda', 'bekar', 'bakwas'];
 
-const judge = ({ rating, outOf, text, title }) => {
+const judge = ({ rating, outOf, text, title, complaint }) => {
     const flags = [];
+    if (complaint) flags.push('OTA complaint from guest');
     const r = Number(rating), o = Number(outOf) || 5;
     if (r > 0 && o > 0) {
         if (o === 10 ? r <= 6 : (r / o) <= 0.6) flags.push(`Low score ${r}/${o}`);
@@ -64,7 +65,8 @@ const alertNegative = async (rev, io) => {
 };
 
 // data: { platform, otaRef, guestName, rating, outOf, title, text, reviewDate, sourceEmail, manual, addedBy }
-const saveReview = async (data, io) => {
+// opts.quiet: save without alarm (old emails). opts.oldNote: close it with this note.
+const saveReview = async (data, io, opts = {}) => {
     // Same review twice (e.g. two emails) → keep one
     const dupQ = { platform: data.platform, guestName: data.guestName || '', rating: data.rating ?? null };
     if (data.otaRef) dupQ.otaRef = data.otaRef;
@@ -75,10 +77,11 @@ const saveReview = async (data, io) => {
     const booking = await findBooking(data);
     const rev = await GuestReview.create({
         ...data, negative, flags, booking: booking ? booking._id : null,
-        status: negative ? 'Open' : 'Closed',
+        status: negative && !opts.oldNote ? 'Open' : 'Closed',
+        actions: negative && opts.oldNote ? [{ step: 'Closed', note: opts.oldNote, by: 'System' }] : [],
         dueAt: new Date(Date.now() + 24 * 3600000)
     });
-    if (negative) await alertNegative(rev, io);
+    if (negative && !opts.quiet) await alertNegative(rev, io);
     else if (io) io.emit('review_new', { id: rev._id });
     return rev;
 };

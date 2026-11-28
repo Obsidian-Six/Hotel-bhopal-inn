@@ -1,0 +1,178 @@
+// Turns parsed OTA emails into front desk bookings, cancellations and guest reviews.
+const Booking = require('../models/Booking');
+const Room = require('../models/Room');
+const MailLink = require('../models/MailLink');
+const OtaEmail = require('../models/OtaEmail');
+const { parseOtaEmail, kindFromSubject, splitName } = require('./otaParsers');
+const { saveReview } = require('./reviews');
+
+const istToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+const istDay = d => new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+const atNoonIST = ymd => new Date(`${ymd}T12:00:00+05:30`);
+const addDays = (ymd, n) => new Date(new Date(`${ymd}T00:00:00Z`).getTime() + n * 86400000).toISOString().slice(0, 10);
+const SOURCE = { MakeMyTrip: 'MakeMyTrip', Goibibo: 'Goibibo', 'Booking.com': 'Booking.com', Agoda: 'Agoda', Airbnb: 'Airbnb' };
+const SAME_PLATFORM = { MakeMyTrip: ['MakeMyTrip', 'Goibibo', 'OTA'], Goibibo: ['Goibibo', 'MakeMyTrip', 'OTA'], 'Booking.com': ['Booking.com', 'OTA'], Agoda: ['Agoda', 'OTA'], Airbnb: ['Airbnb', 'OTA'] };
+const esc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const PLACEHOLDER_PHONE = 'Not given';
+
+// OTA room name → hotel room type. Saved choices win; otherwise a sensible default.
+async function roomFor(text) {
+    const rooms = await Room.find().select('title');
+    const byName = n => rooms.find(r => (r.title || '').toLowerCase() === n.toLowerCase());
+    const link = await MailLink.findOne().select('roomMap');
+    const key = String(text || '').trim().toLowerCase();
+    const saved = (link?.roomMap || []).find(m => m.text === key);
+    if (saved && rooms.some(r => String(r._id) === String(saved.category))) return { id: saved.category, mapped: true };
+    const guess = /balcony/i.test(text) ? byName('Balcony Deluxe Room') : /super\b|super deluxe/i.test(text) ? byName('Super Deluxe Room') : byName('Double Deluxe Room');
+    return { id: (guess || rooms[0])?._id, mapped: false };
+}
+
+// A booking staff typed in by hand for the same guest, same platform, same check-in day
+async function findHandEntered(p) {
+    if (!p.guestName || !p.checkIn) return null;
+    const first = p.guestName.split(/\s+/)[0].replace(/[^A-Za-z]/g, '');
+    if (first.length < 3) return null;
+    const from = atNoonIST(addDays(p.checkIn, -1)), to = atNoonIST(addDays(p.checkIn, 1));
+    return Booking.findOne({
+        source: { $in: SAME_PLATFORM[p.platform] || [p.platform] }, otaReferenceId: { $in: ['', null] },
+        'guestDetails.firstName': new RegExp('^' + esc(first), 'i'), checkInDate: { $gte: from, $lte: to }
+    });
+}
+
+async function importBooking(p, email, io) {
+    const today = istToday();
+    let b = await Booking.findOne({ otaReferenceId: p.otaRef });
+
+    if (p.action === 'cancel') {
+        if (!b) return { result: 'cancel: not in front desk' };
+        if (['Pending', 'Confirmed'].includes(b.status)) {
+            b.status = 'Cancelled';
+            b.set('otaImport.cancelledAt', email.date || new Date());
+            await b.save();
+            if (io) io.emit('booking_updated', { type: 'ota-cancel', bookingId: b._id });
+            return { result: 'cancelled', booking: b._id };
+        }
+        return { result: `cancel ignored: booking is ${b.status}`, booking: b._id };
+    }
+
+    if (p.action === 'modify') {
+        if (!b) return { result: 'modify: not in front desk' };
+        b.otaImport.needsDetails = true;
+        b.otaImport.note = 'Booking.com says this booking was changed: check the extranet for new dates/room.';
+        await b.save();
+        if (io) io.emit('booking_updated', { type: 'ota-modify', bookingId: b._id });
+        return { result: 'flagged modified', booking: b._id };
+    }
+
+    // New booking
+    const lastDay = p.checkOut || p.checkIn;
+    if (!lastDay || lastDay < today) return { result: 'past booking, skipped' };
+    if (b) return { result: 'already in front desk', booking: b._id };
+
+    const hand = await findHandEntered(p);
+    if (hand) {
+        hand.otaReferenceId = p.otaRef;
+        hand.set('otaImport', { email: email._id, prepaid: !!p.prepaid, paymentNote: p.paymentNote || '', guestPaid: p.guestPaid || 0, hotelGets: p.hotelGets || 0, roomTypeText: p.roomType || '', importedAt: new Date(), linked: true });
+        await hand.save();
+        return { result: 'linked to hand-entered booking', booking: hand._id };
+    }
+
+    const checkOut = p.checkOut || addDays(p.checkIn, p.nights || 1);
+    const nights = Math.max(1, Math.round((new Date(checkOut) - new Date(p.checkIn)) / 86400000));
+    const room = await roomFor(p.roomType);
+    if (!room.id) return { result: 'no room types in the system' };
+    const total = Math.round(Number(p.prepaid ? (p.hotelGets || p.guestPaid) : (p.guestPaid || 0)) || 0);
+    const name = splitName(p.guestName || `${p.platform} guest`);
+    b = await Booking.create({
+        guestDetails: { ...name, phone: PLACEHOLDER_PHONE, adults: p.adults || 1, children: p.children || 0,
+            specialRequests: [p.meal && p.meal !== 'Room Only' ? `Meal: ${p.meal}` : '', p.hourly ? 'Hourly booking' : ''].filter(Boolean).join(' · ') },
+        roomCategory: room.id, roomUnit: null,
+        checkInDate: atNoonIST(p.checkIn), checkOutDate: atNoonIST(checkOut),
+        status: 'Confirmed', source: SOURCE[p.platform] || 'OTA', otaPlatform: p.platform, otaReferenceId: p.otaRef,
+        bookingType: p.checkIn > today ? 'Advance' : 'Immediate', numberOfRooms: p.rooms || 1,
+        roomPlan: /breakfast/i.test(p.meal || '') ? 'CP' : 'EP',
+        financials: { roomTariff: Math.round(total / nights), totalAmount: total, amountPaid: 0, balance: total, paymentMode: 'Pending' },
+        otaImport: {
+            email: email._id, prepaid: !!p.prepaid, paymentNote: p.paymentNote || '', guestPaid: p.guestPaid || 0, hotelGets: p.hotelGets || 0,
+            roomTypeText: p.roomType || '', roomMapped: room.mapped, needsDetails: !!p.partial, hourly: !!p.hourly,
+            note: p.partial ? 'Booking.com email has no guest details: open the extranet for name, nights, room and price.' : '', importedAt: new Date()
+        }
+    });
+    if (io) {
+        io.emit('booking_updated', { type: 'ota-import', bookingId: b._id });
+        io.emit('ota_booking', { id: b._id, platform: p.platform, guestName: p.guestName, checkIn: p.checkIn });
+    }
+    return { result: 'imported', booking: b._id };
+}
+
+// Booking.com guest message: full name + dates for a booking we only knew by number
+async function fillDetails(p, email, io) {
+    const b = await Booking.findOne({ otaReferenceId: p.otaRef });
+    if (!b) {
+        if (!p.checkIn || (p.checkOut || p.checkIn) < istToday()) return { result: 'details: past/unknown booking' };
+        return importBooking({ ...p, type: 'booking', action: 'new', prepaid: false, partial: false }, email, io);
+    }
+    if (!['Pending', 'Confirmed', 'Checked-In'].includes(b.status)) return { result: `details ignored: ${b.status}`, booking: b._id };
+    if (b.otaImport?.needsDetails || /guest$/i.test(`${b.guestDetails.firstName} ${b.guestDetails.lastName}`.trim()) || b.guestDetails.lastName === 'Guest') {
+        const n = splitName(p.guestName);
+        if (p.guestName) { b.guestDetails.firstName = n.firstName; b.guestDetails.lastName = n.lastName; }
+        if (p.checkIn) b.checkInDate = atNoonIST(p.checkIn);
+        if (p.checkOut) b.checkOutDate = atNoonIST(p.checkOut);
+        if (p.adults) b.guestDetails.adults = p.adults;
+        if (p.rooms) b.numberOfRooms = p.rooms;
+        b.otaImport.needsDetails = false;
+        b.otaImport.note = 'Name and dates from Booking.com guest message. Check room type and price in the extranet.';
+    }
+    if (p.message) b.otaImport.lastMessage = p.message;
+    await b.save();
+    if (io) io.emit('booking_updated', { type: 'ota-details', bookingId: b._id });
+    return { result: 'details filled', booking: b._id };
+}
+
+async function processEmail(email, io, { backfill = false } = {}) {
+    const p = parseOtaEmail(email);
+    let out = { result: 'not a booking or review email' };
+    if (p) {
+        if (p.type === 'booking') out = await importBooking(p, email, io);
+        else if (p.type === 'details') out = await fillDetails(p, email, io);
+        else if (p.type === 'cancelRequest') {
+            const b = await Booking.findOne({ otaReferenceId: p.otaRef });
+            if (b) { b.set('otaImport.cancelRequested', true); b.set('otaImport.note', 'Guest asked Booking.com for a free cancellation: reply in the extranet within 12 hours.'); await b.save(); }
+            out = { result: b ? 'cancel request flagged' : 'cancel request: booking not in front desk' };
+        } else if (p.type === 'review') {
+            const old = (Date.now() - new Date(p.reviewDate || email.date).getTime()) > 7 * 86400000;
+            const rev = await saveReview({
+                platform: p.platform, otaRef: p.otaRef || '', guestName: p.guestName || '', rating: p.rating, outOf: p.outOf,
+                title: p.title || '', text: p.text || '', reviewDate: p.reviewDate || email.date, sourceEmail: String(email._id),
+                complaint: !!p.complaint, stayDates: p.stayDates || ''
+            }, io, { quiet: old, oldNote: old ? 'Older than 7 days when the software first read it.' : '' });
+            out = { result: rev.negative ? 'negative review saved' : 'review saved', review: rev._id };
+        } else out = { result: p.type };
+    }
+    email.kind = kindFromSubject(email.platform, email.subject);
+    email.processed = true;
+    email.result = out;
+    email.error = '';
+    await email.save();
+    return out;
+}
+
+// Go through saved emails not yet processed, oldest first (new booking before its cancellation)
+let busy = false;
+async function processPending(io, { backfill = false, all = false } = {}) {
+    if (busy) return { skipped: 'busy' };
+    busy = true;
+    const tally = {};
+    try {
+        const q = all ? {} : { processed: { $ne: true } };
+        const ids = await OtaEmail.find(q).sort({ date: 1 }).select('_id');
+        for (const { _id } of ids) {
+            const e = await OtaEmail.findById(_id);
+            try { const r = await processEmail(e, io, { backfill }); tally[r.result] = (tally[r.result] || 0) + 1; }
+            catch (err) { e.error = err.message.slice(0, 300); e.processed = true; await e.save(); tally.error = (tally.error || 0) + 1; }
+        }
+    } finally { busy = false; }
+    return tally;
+}
+
+module.exports = { processEmail, processPending, importBooking, roomFor, PLACEHOLDER_PHONE };

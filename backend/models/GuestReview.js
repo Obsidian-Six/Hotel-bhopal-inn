@@ -16,6 +16,8 @@ const guestReviewSchema = new mongoose.Schema({
     actions: [{ step: String, note: String, by: String, at: { type: Date, default: Date.now } }],
     dueAt: { type: Date },
     sourceEmail: { type: mongoose.Schema.Types.ObjectId, ref: 'OtaEmail', default: null },
+    complaint: { type: Boolean, default: false },   // OTA complaint ticket (e.g. MMT "Hotel Stay Issues")
+    stayDates: { type: String, default: '' },
     manual: { type: Boolean, default: false },
     addedBy: { type: String, default: '' }
 }, { timestamps: true });

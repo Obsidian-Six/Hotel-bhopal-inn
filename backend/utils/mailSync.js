@@ -5,6 +5,7 @@ const { simpleParser } = require('mailparser');
 const MailLink = require('../models/MailLink');
 const OtaEmail = require('../models/OtaEmail');
 const { decrypt } = require('./crypto');
+const { kindFromSubject } = require('./otaParsers');
 
 const PLATFORMS = [
     ['MakeMyTrip', /makemytrip|goibibo|go-mmt|ingoibibo|mmt\.com/i],
@@ -79,11 +80,10 @@ const syncNow = async ({ io, full = false } = {}) => {
                 const platform = platformOf(from) || 'Other';
                 const text = String(p.text || '').slice(0, 30000);
                 const doc = await OtaEmail.create({
-                    messageId: mid, uid, platform, kind: kindOf(p.subject, text), from, to: p.to?.text || '',
+                    messageId: mid, uid, platform, kind: kindFromSubject(platform, p.subject), from, to: p.to?.text || '',
                     subject: p.subject || '', date: p.date || new Date(), text, html: String(p.html || '').slice(0, 120000)
                 });
                 out.saved++;
-                for (const fn of processors) { try { await fn(doc, io); } catch (e) { doc.error = e.message; await doc.save(); } }
             }
             link.lastSeenUid = maxUid;
             link.backfillDone = true;
@@ -109,7 +109,12 @@ const testLogin = async (email, password) => {
 };
 
 const startMailSync = (app) => {
-    const tick = () => syncNow({ io: app.get('socketio') }).then(r => { if (r && r.saved) console.log(`[mail] saved ${r.saved} OTA emails`); }).catch(e => console.error('[mail]', e.message));
+    const { processPending } = require('./otaImport');
+    const tick = () => syncNow({ io: app.get('socketio') })
+        .then(r => { if (r && r.saved) console.log(`[mail] saved ${r.saved} OTA emails`); })
+        .then(() => processPending(app.get('socketio')))
+        .then(t => { if (t && Object.keys(t).length && !t.skipped) console.log('[mail] processed', JSON.stringify(t)); })
+        .catch(e => console.error('[mail]', e.message));
     setTimeout(tick, 45 * 1000);
     setInterval(tick, 3 * 60 * 1000);
 };
