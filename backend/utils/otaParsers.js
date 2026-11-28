@@ -114,7 +114,7 @@ function agoda(e, b) {
     const id = m[1];
     const cancel = /CANCELLED/i.test(m[2]);
     const first = (b.match(/Customer First Name\s*:?\s*(.+?)\s+Customer Last Name/i) || [])[1] || '';
-    const last = (b.match(/Customer Last Name\s*:?\s*(.+?)\s+(?:Check-in|City)\b/i) || [])[1] || '';
+    const last = (b.match(/Customer Last Name\s*:?\s*(.+?)\s+(?:Country of Residence|Check-in|City|Country)\b/i) || [])[1] || '';
     const ci = (b.match(/(?:Check-in|Arrival)\s*:?\s*([A-Za-z]+ \d{1,2}, \d{4})/i) || [])[1];
     const co = (b.match(/(?:Check-out|Departure)\s*:?\s*([A-Za-z]+ \d{1,2}, \d{4})/i) || [])[1];
     let roomType = '', rooms = 1, adults = 1;
@@ -146,12 +146,13 @@ function airbnb(e, b) {
         const ci = d ? nearYear(d[1], e.date) : nearYear(m[2], e.date);
         let co = d ? nearYear(d[2], e.date) : null;
         if (co && ci && co < ci) co = parseDate(d[2], +ci.slice(0, 4) + 1);
-        const listing = ((b.match(/(?:a Message)+\s+(.+?)\s+(?:Room|Entire|Private)?\s*Check-in/i) || [])[1] || '').trim();
+        const listing = ((b.match(/([A-Z][A-Z0-9 '&,.\-]{4,}?)\s+(?:Room|Entire home|Private room|Shared room|Hotel room)?\s*Check-in Checkout/) || [])[1] || '').trim();
         const paid = num((b.match(/TOTAL \(INR\)\s*₹\s*([\d,.]+)/i) || b.match(/GUEST PAID TOTAL\s*₹\s*([\d,.]+)/i) || [])[1]);
         const earn = num((b.match(/YOU EARN\s*₹\s*([\d,.]+)/i) || [])[1]);
         const adults = num((b.match(/GUESTS\s+(\d+)\s+adult/i) || [])[1]) || 1;
+        const kids = num((b.match(/GUESTS\s+\d+\s+adults?,\s*(\d+)\s+child/i) || [])[1]) || 0;
         return { type: 'booking', action: 'new', platform: 'Airbnb', otaRef: code, guestName: title(m[1]), checkIn: ci, checkOut: co,
-            nights: ci && co ? Math.round((new Date(co) - new Date(ci)) / 86400000) : null, rooms: 1, roomType: title(listing), adults, children: 0,
+            nights: ci && co ? Math.round((new Date(co) - new Date(ci)) / 86400000) : null, rooms: 1, roomType: title(listing), adults, children: kids,
             prepaid: true, paymentNote: 'Prepaid to Airbnb', guestPaid: paid, hotelGets: earn, phone: '' };
     }
     m = s.match(/^(?:Reservation|Booking) (?:\w+ )?cancell?ed/i) || s.match(/^Canceled: Reservation/i);

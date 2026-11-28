@@ -27,17 +27,30 @@ async function roomFor(text) {
     return { id: (guess || rooms[0])?._id, mapped: false };
 }
 
-// A booking staff typed in by hand for the same guest, same platform, same check-in day
-async function findHandEntered(p) {
-    if (!p.guestName || !p.checkIn) return null;
-    const first = p.guestName.split(/\s+/)[0].replace(/[^A-Za-z]/g, '');
-    if (first.length < 3) return null;
-    const from = atNoonIST(addDays(p.checkIn, -1)), to = atNoonIST(addDays(p.checkIn, 1));
-    return Booking.findOne({
-        source: { $in: SAME_PLATFORM[p.platform] || [p.platform] }, otaReferenceId: { $in: ['', null] },
-        'guestDetails.firstName': new RegExp('^' + esc(first), 'i'), checkInDate: { $gte: from, $lte: to }
-    });
+// A booking staff typed in by hand for the same stay (staff often save OTA guests as Walk-in, names spelled differently)
+const HAND_SOURCES = p => [...(SAME_PLATFORM[p.platform] || [p.platform]), 'Walk-in', 'Offline', 'Other'];
+async function findHandEntered(p, excludeId) {
+    if (!p.checkIn) return null;
+    const base = { source: { $in: HAND_SOURCES(p) }, otaReferenceId: { $in: ['', null] }, 'otaImport.importedAt': null, status: { $ne: 'Cancelled' },
+        checkInDate: { $gte: atNoonIST(addDays(p.checkIn, -1)), $lte: atNoonIST(addDays(p.checkIn, 1)) } };
+    if (excludeId) base._id = { $ne: excludeId };
+    const first = String(p.guestName || '').split(/\s+/)[0].replace(/[^A-Za-z]/g, '');
+    if (first.length >= 3) {
+        const byName = await Booking.findOne({ ...base, 'guestDetails.firstName': new RegExp('^\\W*' + esc(first.slice(0, 4)), 'i') });
+        if (byName) return byName;
+    }
+    // Same platform, same check-in and checkout day, and only one such booking
+    const co = p.checkOut || addDays(p.checkIn, p.nights || 1);
+    const same = await Booking.find({ ...base, source: { $in: SAME_PLATFORM[p.platform] || [p.platform] },
+        checkInDate: { $gte: atNoonIST(addDays(p.checkIn, 0)).getTime() - 13 * 3600000, $lte: atNoonIST(p.checkIn).getTime() + 12 * 3600000 } }).limit(3);
+    const sameOut = same.filter(b => istDay(b.checkOutDate) === co);
+    return sameOut.length === 1 ? sameOut[0] : null;
 }
+const linkHand = async (hand, p, email) => {
+    hand.otaReferenceId = p.otaRef;
+    hand.set('otaImport', { email: email._id, prepaid: !!p.prepaid, paymentNote: p.paymentNote || '', guestPaid: p.guestPaid || 0, hotelGets: p.hotelGets || 0, roomTypeText: p.roomType || '', importedAt: new Date(), linked: true });
+    await hand.save();
+};
 
 async function importBooking(p, email, io) {
     const today = istToday();
@@ -67,15 +80,40 @@ async function importBooking(p, email, io) {
     // New booking
     const lastDay = p.checkOut || p.checkIn;
     if (!lastDay || lastDay < today) return { result: 'past booking, skipped' };
-    if (b) return { result: 'already in front desk', booking: b._id };
+    const untouched = x => x && x.otaImport?.importedAt && !x.otaImport.linked && ['Pending', 'Confirmed'].includes(x.status) && !x.roomUnit && !(x.financials?.paymentHistory || []).length;
+    if (b) {
+        if (!untouched(b)) return { result: 'already in front desk', booking: b._id };
+        // Imported earlier: a hand-entered booking for the same stay wins
+        const hand = await findHandEntered(p, b._id);
+        if (hand) {
+            b.status = 'Cancelled';
+            b.otaReferenceId = `${p.otaRef} (dup)`;
+            b.set('otaImport.note', `Duplicate: staff already entered this stay (${hand.guestDetails.firstName} ${hand.guestDetails.lastName}). Kept that booking.`);
+            await b.save();
+            await linkHand(hand, p, email);
+            return { result: 'linked to hand-entered booking', booking: hand._id };
+        }
+        if (p.checkIn < today && b.createdAt && istDay(b.createdAt) >= p.checkIn) {
+            b.status = 'Cancelled';
+            b.set('otaImport.note', 'Not imported: this stay had already started before the booking email was linked.');
+            await b.save();
+            return { result: 'started before link, cancelled import', booking: b._id };
+        }
+        // Refresh details from the email (name, room name, guests)
+        if (p.guestName) { const n = splitName(p.guestName); b.guestDetails.firstName = n.firstName; b.guestDetails.lastName = n.lastName; }
+        if (p.roomType) b.set('otaImport.roomTypeText', p.roomType);
+        if (p.adults) b.guestDetails.adults = p.adults;
+        if (p.children) b.guestDetails.children = p.children;
+        if (!b.otaImport.roomMapped && p.roomType) { const r = await roomFor(p.roomType); if (r.id) { b.roomCategory = r.id; b.set('otaImport.roomMapped', r.mapped); } }
+        await b.save();
+        return { result: 'already in front desk', booking: b._id };
+    }
 
     const hand = await findHandEntered(p);
-    if (hand) {
-        hand.otaReferenceId = p.otaRef;
-        hand.set('otaImport', { email: email._id, prepaid: !!p.prepaid, paymentNote: p.paymentNote || '', guestPaid: p.guestPaid || 0, hotelGets: p.hotelGets || 0, roomTypeText: p.roomType || '', importedAt: new Date(), linked: true });
-        await hand.save();
-        return { result: 'linked to hand-entered booking', booking: hand._id };
-    }
+    if (hand) { await linkHand(hand, p, email); return { result: 'linked to hand-entered booking', booking: hand._id }; }
+    // Stay already started and nobody entered it: the email reached us late (e.g. first read). Import only if it starts today or later,
+    // or the email itself is less than a day old.
+    if (p.checkIn < today && (Date.now() - new Date(email.date).getTime()) > 24 * 3600000) return { result: 'stay already started, skipped' };
 
     const checkOut = p.checkOut || addDays(p.checkIn, p.nights || 1);
     const nights = Math.max(1, Math.round((new Date(checkOut) - new Date(p.checkIn)) / 86400000));
