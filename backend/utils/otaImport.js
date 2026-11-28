@@ -165,7 +165,7 @@ async function processPending(io, { backfill = false, all = false } = {}) {
     const tally = {};
     try {
         const q = all ? {} : { processed: { $ne: true } };
-        const ids = await OtaEmail.find(q).sort({ date: 1 }).select('_id');
+        const ids = await OtaEmail.find(q).select('_id date').sort({ date: 1 }).allowDiskUse(true).lean();
         for (const { _id } of ids) {
             const e = await OtaEmail.findById(_id);
             try { const r = await processEmail(e, io, { backfill }); tally[r.result] = (tally[r.result] || 0) + 1; }

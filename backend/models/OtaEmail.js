@@ -16,4 +16,6 @@ const otaEmailSchema = new mongoose.Schema({
     error: { type: String, default: '' }
 }, { timestamps: true });
 otaEmailSchema.index({ platform: 1, date: -1 });
+otaEmailSchema.index({ processed: 1, date: 1 });
+otaEmailSchema.index({ date: 1 });
 module.exports = mongoose.model('OtaEmail', otaEmailSchema);

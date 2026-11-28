@@ -59,7 +59,7 @@ router.get('/emails', protect, superAdmin, async (req, res) => {
     if (req.query.platform) q.platform = req.query.platform;
     if (req.query.kind) q.kind = req.query.kind;
     const list = await OtaEmail.find(q).sort({ date: -1 }).limit(Math.min(Number(req.query.limit) || 50, 300))
-        .select('platform kind from subject date processed result error');
+        .select('platform kind from subject date processed result error').allowDiskUse(true);
     res.json(list);
 });
 router.get('/emails/:id', protect, superAdmin, async (req, res) => {
