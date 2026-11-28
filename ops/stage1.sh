@@ -10,7 +10,7 @@ git show FETCH_HEAD:ops/stg-test6.js > /tmp/stg-test6.js
 git show FETCH_HEAD:ops/stg-test7.js > /tmp/stg-test7.js
 git fetch -q "$REPO" deploy/oimatch
 git -c user.name=Aadarsh -c user.email=digitalbyaadarsh@gmail.com cherry-pick FETCH_HEAD
-for s in backend frontend; do docker tag $(docker inspect -f '{{.Image}}' hotel-bhopal-$s) hotel-bhopal-$s-rollback:pre-oimatch; done
+for s in backend frontend; do docker tag $(docker inspect -f '{{.Image}}' hotel-bhopal-$s) hotel-bhopal-$s-rollback:pre-oimatch2; done
 docker compose build backend frontend > /tmp/oi-build.log 2>&1 || { tail -20 /tmp/oi-build.log; exit 1; }
 NEWIMG=$(docker compose config --images backend 2>/dev/null | head -1)
 [ -z "$NEWIMG" ] && NEWIMG=hotel-bhopal-inn-backend
