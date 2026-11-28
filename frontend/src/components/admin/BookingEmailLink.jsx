@@ -90,7 +90,7 @@ const BookingEmailLink = () => {
       {linked && (
         <div className="bg-white rounded-lg shadow p-5 sm:p-6">
           <h3 className="text-sm font-black uppercase text-slate-600 mb-3">OTA emails found</h3>
-          {!Object.keys(byPlatform).length ? <p className="text-sm text-slate-500">None yet. The first check looks back 120 days and can take a few minutes.</p> : (
+          {!Object.keys(byPlatform).length ? <p className="text-sm text-slate-500">None yet. New emails show here within 3 minutes.</p> : (
             <table className="w-full text-sm">
               <thead><tr className="text-[10px] uppercase text-slate-400 text-left"><th className="py-1">Platform</th><th>Bookings</th><th>Changes</th><th>Cancellations</th><th>Reviews</th><th>Other</th></tr></thead>
               <tbody>{Object.entries(byPlatform).map(([p, k]) => (

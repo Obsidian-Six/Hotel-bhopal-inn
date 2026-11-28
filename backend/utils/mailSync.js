@@ -1,5 +1,5 @@
 // Reads the hotel inbox (Gmail over IMAP with an App Password) and saves every OTA email.
-// Runs every 3 minutes. First run looks back 120 days.
+// Runs every 3 minutes. First run starts from today (no old emails).
 const { ImapFlow } = require('imapflow');
 const { simpleParser } = require('mailparser');
 const MailLink = require('../models/MailLink');
@@ -49,7 +49,7 @@ const syncNow = async ({ io, full = false } = {}) => {
             if (String(mb.uidValidity) !== link.uidValidity) { link.uidValidity = String(mb.uidValidity); link.lastSeenUid = 0; link.backfillDone = false; }
             let range;
             if (!link.backfillDone || full) {
-                const since = new Date(Date.now() - 120 * 86400000);
+                const since = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) + 'T00:00:00+05:30'); // owner's choice: start from today, no old emails
                 const uids = await client.search({ since }, { uid: true });
                 range = uids && uids.length ? uids : [];
             } else {
