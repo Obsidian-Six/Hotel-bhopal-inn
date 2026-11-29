@@ -63,7 +63,7 @@ const Section = ({ title, icon, right, children, defaultOpen = true }) => {
 };
 
 const GuestJourney = ({
-  booking: b, bookings = [], isSuperAdmin, onClose, onSelect,
+  booking: b, bookings = [], isSuperAdmin, canEdit, onClose, onSelect,
   onCollect, onCheckIn, onPrint, onExtend, onFood, onCheckout, onOverride, onMoveRoom, onFillInspection,
   onAmend, onEdit, onManagePayments, onDelete, onAddCharge, onEditPayment, onDeletePayment
 }) => {
@@ -276,7 +276,7 @@ const GuestJourney = ({
           <Section title="More options" icon={<FileEdit size={14} />} defaultOpen={false}>
             <div className="p-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
               <Btn tone="slate" icon={<FileEdit size={16} />} label="Amend / request Super Admin" onClick={onAmend} />
-              {isSuperAdmin && <Btn tone="slate" icon={<Edit3 size={16} />} label="Edit booking details" onClick={onEdit} />}
+              {(isSuperAdmin || canEdit) && <Btn tone="slate" icon={<Edit3 size={16} />} label={isSuperAdmin ? 'Edit booking details' : 'Edit booking (last 2 days)'} onClick={onEdit} />}
               {isSuperAdmin && <Btn tone="slate" icon={<CreditCard size={16} />} label="Manage payments & modes" onClick={onManagePayments} />}
               {isSuperAdmin && <Btn tone="red" icon={<Trash2 size={16} />} label="Delete booking" onClick={onDelete} />}
             </div>

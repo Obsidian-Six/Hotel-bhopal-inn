@@ -32,6 +32,9 @@ const WhatsAppIcon = ({ size = 16, className = "" }) => (
 const FrontDeskManagement = ({ isSuperAdmin: propIsSuperAdmin, role = 'Admin' } = {}) => {
   const { user, isSuperAdmin: authIsSuperAdmin } = useAuth();
   const isSuperAdmin = propIsSuperAdmin !== undefined ? propIsSuperAdmin : authIsSuperAdmin;
+  // Staff admin can back-date / edit stays from the last 2 days (India time)
+  const staffEarliest = new Date(Date.now() - 2 * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const canEditBooking = b => !!b && (isSuperAdmin || new Date(b.checkInDate).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) >= staffEarliest);
   const [bookings, setBookings] = useState([]);
   const [foodBillFor, setFoodBillFor] = useState(null);
   const [roomMoveFor, setRoomMoveFor] = useState(null); // booking being moved to another room
@@ -2070,6 +2073,7 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
           booking={selectedBooking}
           bookings={bookings}
           isSuperAdmin={isSuperAdmin}
+          canEdit={canEditBooking(selectedBooking)}
           onClose={() => setIsDetailOpen(false)}
           onSelect={(m) => setSelectedBooking(m)}
           onCollect={() => { setPaymentForm({ amount: selectedBooking.financials?.balance || 0, mode: 'Cash' }); setIsCollectPaymentOpen(true); }}
@@ -2477,7 +2481,7 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                      label="Check-In" 
                      type="date" 
                      value={walkInForm.checkInDate} 
-                     min={!isSuperAdmin ? new Date().toISOString().split('T')[0] : undefined}
+                     min={!isSuperAdmin ? staffEarliest : undefined}
                      onChange={v => setWalkInForm({...walkInForm, checkInDate: v})} 
                    />
                    <InputField label="Check-Out" type="date" value={walkInForm.checkOutDate} onChange={v => setWalkInForm({...walkInForm, checkOutDate: v})} />
@@ -2586,8 +2590,9 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                        </label>
                    </div>
                    
-                   {/* Historical Entry Toggle: Restricted to Super Admin Only */}
-                   {isSuperAdmin && (
+                   {/* Historical Entry Toggle: Super Admin any date, staff admin last 2 days */}
+                   {(
+
                        <div className="flex flex-col justify-end animate-in fade-in duration-200">
                            <label className="flex items-center gap-3 cursor-pointer p-3 hover:bg-amber-50/70 transition-colors border border-dashed border-amber-400 rounded-sm bg-amber-50/50">
                                <input 
@@ -2604,7 +2609,7 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                                    <span className="text-[10px] font-black uppercase text-amber-900 flex items-center gap-1.5">
                                        <ShieldCheck size={13} className="text-amber-600" /> Historical / Past-Date Entry
                                    </span>
-                                   <span className="text-[9px] text-amber-700">Super Admin: add booking for past dates & backdated payments</span>
+                                   <span className="text-[9px] text-amber-700">{isSuperAdmin ? 'Super Admin: add booking for past dates & backdated payments' : 'Late-night check-in missed? Enter it here (last 2 days only)'}</span>
                                </div>
                            </label>
                        </div>
@@ -2612,10 +2617,10 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                 </div>
 
                 {/* Historical Settings: Restricted to Super Admin Only */}
-                {isSuperAdmin && walkInForm.isHistorical && (
+                {walkInForm.isHistorical && (
                    <div className="p-4 bg-amber-50/70 border border-amber-200 rounded-sm space-y-4 animate-in slide-in-from-top-2 duration-200">
                       <div className="flex items-center gap-2 text-amber-900 text-xs font-bold uppercase tracking-wider">
-                         <CalendarCheck size={16} /> Past Record Management Settings (Super Admin Exclusive)
+                         <CalendarCheck size={16} /> Past Record Settings {isSuperAdmin ? '(Super Admin)' : `(from ${staffEarliest} only)`}
                       </div>
                       <div className="grid grid-cols-2 gap-4">
                          <div>
@@ -2636,6 +2641,7 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                                type="date"
                                className="w-full border-2 border-amber-200 p-3 text-sm focus:border-amber-600 transition-all font-semibold bg-white focus:outline-none"
                                value={walkInForm.paymentDate || walkInForm.checkInDate}
+                               min={!isSuperAdmin ? staffEarliest : undefined}
                                onChange={e => setWalkInForm({...walkInForm, paymentDate: e.target.value})}
                             />
                          </div>
@@ -3928,7 +3934,7 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
       )}
 
       {/* Super Admin Exclusive: Edit Booking Details Modal */}
-      {isSuperAdmin && isEditBookingOpen && (
+      {canEditBooking(selectedBooking) && isEditBookingOpen && (
         <div className="fixed inset-0 bg-[#1A2B48]/95 z-[120] flex items-center justify-center p-4 backdrop-blur-md overflow-y-auto">
           <div className="bg-white w-full max-w-3xl rounded-sm p-8 shadow-2xl border-t-8 border-blue-600 my-8 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-6 border-b pb-4">
@@ -4069,7 +4075,9 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                 <div className="grid grid-cols-3 gap-4">
                   <InputField label="Room Tariff Rate (₹)" type="number" value={editBookingForm.roomTariff} onChange={v => setEditBookingForm({...editBookingForm, roomTariff: v})} />
                   <InputField label="Total Booking Amount (₹)" type="number" value={editBookingForm.totalAmount} onChange={v => setEditBookingForm({...editBookingForm, totalAmount: v})} />
-                  <InputField label="Total Amount Paid (₹)" type="number" value={editBookingForm.amountPaid} onChange={v => setEditBookingForm({...editBookingForm, amountPaid: v})} />
+                  {isSuperAdmin
+                    ? <InputField label="Total Amount Paid (₹)" type="number" value={editBookingForm.amountPaid} onChange={v => setEditBookingForm({...editBookingForm, amountPaid: v})} />
+                    : <div><label className="block text-[10px] font-black text-slate-400 uppercase mb-2">Total Amount Paid (₹)</label><p className="p-3 border-2 border-slate-100 bg-slate-50 text-sm font-bold">₹{Number(editBookingForm.amountPaid || 0).toLocaleString('en-IN')} <span className="text-[10px] text-slate-400 font-normal">add payments with Collect</span></p></div>}
                 </div>
                 <div className="mt-3 flex justify-between items-center text-xs font-bold text-slate-700">
                   <span>Recalculated Due Balance:</span>

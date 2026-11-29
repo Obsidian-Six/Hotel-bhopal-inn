@@ -9,6 +9,10 @@ const DailyInventory = require('../models/DailyInventory');
 const User = require('../models/User');
 const jwt = require('jsonwebtoken');
 const { protect, admin, superAdmin, staffOrIntegration } = require('../middleware/auth');
+// Staff admin may enter / edit stays from the last 2 days (India time). Super admin: any date.
+const STAFF_BACK_DAYS = 2;
+const istYmd = d => new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+const staffEarliestDay = () => istYmd(Date.now() - STAFF_BACK_DAYS * 86400000);
 const Transaction = require('../models/Transaction');
 const { encrypt, decrypt } = require('../utils/crypto');
 const axios = require('axios');
@@ -205,21 +209,12 @@ router.post('/walk-in', protect, admin, async (req, res) => {
         const todayStr = new Date().toISOString().split('T')[0];
         const isPastEntry = (checkInDate && checkInDate < todayStr) || customStatus === 'Checked-Out' || req.body.isHistorical;
 
-        if (isPastEntry) {
-            let token = req.headers.authorization && req.headers.authorization.startsWith('Bearer') 
-                ? req.headers.authorization.split(' ')[1] 
-                : null;
-            if (!token) {
-                return res.status(403).json({ message: 'Historical and previous-date booking entries are restricted to Super Admin only.' });
-            }
-            try {
-                const decoded = jwt.verify(token, process.env.JWT_SECRET);
-                const user = await User.findById(decoded.id);
-                if (!user || user.role !== 'superadmin') {
-                    return res.status(403).json({ message: 'Access denied. Previous-date entries require Super Admin privileges.' });
-                }
-            } catch (authErr) {
-                return res.status(403).json({ message: 'Invalid token for Super Admin historical entry.' });
+        if (isPastEntry && req.user.role !== 'superadmin') {
+            const earliest = staffEarliestDay();
+            const ciDay = checkInDate ? String(checkInDate).slice(0, 10) : todayStr;
+            const payDay = paymentDate ? String(paymentDate).slice(0, 10) : ciDay;
+            if (ciDay < earliest || payDay < earliest) {
+                return res.status(403).json({ message: `Staff can enter past check-ins only from the last ${STAFF_BACK_DAYS} days (from ${earliest}). Ask the owner for older entries.` });
             }
         }
 
@@ -981,10 +976,21 @@ router.post('/:id/change-room', protect, admin, async (req, res) => {
 });
 
 // PUT: Edit Existing Booking (Super Admin Only)
-router.put('/:id', protect, superAdmin, async (req, res) => {
+router.put('/:id', protect, admin, async (req, res) => {
     try {
         const booking = await Booking.findById(req.params.id);
         if (!booking) return res.status(404).json({ message: 'Booking not found' });
+        const isSuper = req.user.role === 'superadmin';
+        if (!isSuper) {
+            // Staff admin: only bookings checked in within the last 2 days (or later), and no payment edits
+            const earliest = staffEarliestDay();
+            if (istYmd(booking.checkInDate) < earliest) return res.status(403).json({ message: `Staff can edit only bookings from the last ${STAFF_BACK_DAYS} days. Ask the owner to change older ones.` });
+            if (req.body.checkInDate && String(req.body.checkInDate).slice(0, 10) < earliest) return res.status(403).json({ message: `Check-in date can't be earlier than ${earliest}.` });
+            if (req.body.financials) delete req.body.financials.amountPaid;   // payments only through Collect
+        }
+        booking.editLog = booking.editLog || [];
+        booking.editLog.push({ by: `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim() || req.user.email, role: req.user.role, at: new Date(),
+            changes: Object.keys(req.body).join(', ') });
 
         const {
             guestDetails,

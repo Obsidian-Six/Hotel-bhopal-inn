@@ -115,6 +115,8 @@ const BookingSchema = new mongoose.Schema({
         inspectedAt: { type: Date },
         pending: { type: Boolean, default: false } // auto checkout: inspection still to be filled
     },
+    // Who edited the booking from the Edit screen (staff admin edits are limited to the last 2 days)
+    editLog: [{ by: String, role: String, at: Date, changes: String }],
     // Filled when the booking came from an OTA email (MakeMyTrip/Goibibo, Booking.com, Agoda, Airbnb)
     otaImport: {
         email: { type: mongoose.Schema.Types.ObjectId, ref: 'OtaEmail' },
