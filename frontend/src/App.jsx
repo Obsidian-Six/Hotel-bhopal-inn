@@ -23,6 +23,8 @@ const FoodMenu = lazy(() => import('@/pages/FoodMenu'))
 const PrivacyPolicy = lazy(() => import('@/pages/PrivacyPolicy'))
 const TermsAndConditions = lazy(() => import('@/pages/TermsAndConditions'))
 const RefundPolicy = lazy(() => import('@/pages/RefundPolicy'))
+const DemoStart = lazy(() => import('@/pages/DemoStart'))
+import { IS_DEMO } from '@/lib/demo'
 import WhatsAppFloat from '@/components/layout/WhatsAppFloat'
 
 // Loading component
@@ -61,10 +63,16 @@ function App() {
     <GoogleOAuthProvider clientId="473199157851-81idd74itd3v99n3oqdhhd42vgpot4s4.apps.googleusercontent.com">
       <AuthProvider>
         <Router>
+          {IS_DEMO && (
+            <div className="fixed bottom-0 inset-x-0 z-[9999] bg-amber-400 text-slate-900 text-[11px] sm:text-xs font-black text-center py-1 px-2 pointer-events-none">
+              DEMO VERSION · sample data only · resets every night at 4 AM
+            </div>
+          )}
           <ScrollToTop />
           <Suspense fallback={<PageLoader />}>
             <Routes>
-            <Route path="/" element={<Home />} />
+            <Route path="/" element={IS_DEMO ? <DemoStart /> : <Home />} />
+            {IS_DEMO && <Route path="/home" element={<Home />} />}
             <Route path="/rooms" element={<Rooms />} />
             <Route path="/rooms/:category" element={<RoomDetail />} />
             

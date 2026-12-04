@@ -34,3 +34,4 @@ pnpm-debug.log*
 
 # Backend uploads
 backend/uploads/
+demo.env

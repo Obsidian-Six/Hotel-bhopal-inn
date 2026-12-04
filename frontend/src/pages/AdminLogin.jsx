@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
+import { IS_DEMO, DEMO_LOGINS } from '@/lib/demo';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/lib/AuthContext';
 import { motion } from 'framer-motion';
 import { LogIn, Lock, Mail, ArrowRight } from 'lucide-react';
 
 const AdminLogin = () => {
-    const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('');
+    const [email, setEmail] = useState(IS_DEMO ? DEMO_LOGINS.staff.email : '');
+    const [password, setPassword] = useState(IS_DEMO ? DEMO_LOGINS.staff.password : '');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
     const { login } = useAuth();

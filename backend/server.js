@@ -102,6 +102,7 @@ const stockRoutes = require('./routes/stockRoutes');
 const mailRoutes = require('./routes/mailRoutes');
 const guestReviewRoutes = require('./routes/guestReviewRoutes');
 
+app.use(require('./middleware/demoMode'));
 app.use('/api/hero-images', heroRoutes);
 app.use('/api/rooms', roomRoutes);
 app.use('/api/banquet', banquetRoutes);
@@ -150,5 +151,7 @@ server.listen(PORT, () => {
     if (process.env.AUTO_CHECKOUT !== 'off') require('./utils/autoCheckout').startAutoCheckout(app);
     // Hotel inbox reader (OTA bookings + reviews). MAIL_SYNC=off disables it.
     if (process.env.MAIL_SYNC !== 'off') require('./utils/mailSync').startMailSync(app);
+    // Demo copy: fill with sample data and reset nightly (DEMO_MODE=on only)
+    if (process.env.DEMO_MODE === 'on') require('./utils/demoSeed').startDemo(PORT);
 });
 

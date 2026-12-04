@@ -1,0 +1,39 @@
+# DEMO copy of the hotel software (demo.hotelbhopalinn.com). Separate containers, separate database, no real secrets.
+# Start:  docker compose -p hotel-demo -f docker-compose.demo.yml up -d --build
+services:
+  demo-mongo:
+    image: mongo:7
+    container_name: hotel-demo-mongo
+    networks: [demo-net]
+    restart: always
+
+  demo-api:
+    build: ./backend
+    container_name: hotel-demo-api
+    env_file: [./demo.env]
+    depends_on: [demo-mongo]
+    networks: [demo-net]
+    restart: always
+
+  demo-web:
+    build:
+      context: ./frontend
+      args:
+        VITE_DEMO: "on"
+        NGINX_CONF: nginx.demo.conf
+    container_name: hotel-demo-web
+    depends_on: [demo-api]
+    networks: [demo-net, web-proxy]
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=web-proxy"
+      - "traefik.http.routers.hotel-demo-web.rule=Host(`demo.hotelbhopalinn.com`)"
+      - "traefik.http.routers.hotel-demo-web.entrypoints=websecure"
+      - "traefik.http.routers.hotel-demo-web.tls.certresolver=myresolver"
+      - "traefik.http.services.hotel-demo-web.loadbalancer.server.port=80"
+    restart: always
+
+networks:
+  demo-net: {}
+  web-proxy:
+    external: true
