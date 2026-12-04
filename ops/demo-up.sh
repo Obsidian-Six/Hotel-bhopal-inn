@@ -19,16 +19,18 @@ FRONTEND_URL=https://demo.hotelbhopalinn.com
 BACKEND_URL=https://demo.hotelbhopalinn.com
 EOF
 fi
+# Fresh sample data on every run (demo database only)
+docker exec hotel-demo-mongo mongosh --quiet hoteldemo --eval 'db.dropDatabase()' >/dev/null 2>&1 || true
 docker compose -p hotel-demo -f docker-compose.demo.yml up -d --build > /tmp/demo-build.log 2>&1 || { tail -25 /tmp/demo-build.log; exit 1; }
 echo "containers up; waiting for sample data..."
 OUT=""
 for i in $(seq 1 40); do
   sleep 6
-  OUT=$(docker logs hotel-demo-api 2>&1 | grep -E "\[demo\] (data ready|seed failed)" | tail -1)
+  OUT=$(docker logs --since 10m hotel-demo-api 2>&1 | grep -E "\[demo\] (data ready|seed failed)" | tail -1)
   [ -n "$OUT" ] && break
 done
 echo "$OUT"
-docker logs hotel-demo-api 2>&1 | grep "\[demo\]" | grep -v "data ready" | sort | uniq -c | head -15
+docker logs --since 10m hotel-demo-api 2>&1 | grep "\[demo\]" | grep -v "data ready" | sort | uniq -c | head -15
 echo "web:$(docker exec hotel-demo-web wget -qO- http://127.0.0.1/ | head -c 60 | tr -d '\n')"
 echo "api-login:$(docker exec hotel-demo-web wget -qO- --header 'Content-Type: application/json' --post-data '{"email":"frontdesk@demo.hotel","password":"Demo@2026"}' http://127.0.0.1/api/auth/login | head -c 40)"
 echo "live-hotel:$(curl -s -o /dev/null -w '%{http_code}' https://hotelbhopalinn.com)"
