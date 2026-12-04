@@ -59,7 +59,7 @@ const AmendmentSchema = new mongoose.Schema({
         // Transaction snapshot fields
         description: String,
         category: String,
-        type: String,
+        type: { type: String },   // must be written this way, or the whole snapshot is read as text
         recordedBy: String,
         approvedBy: String
     },
