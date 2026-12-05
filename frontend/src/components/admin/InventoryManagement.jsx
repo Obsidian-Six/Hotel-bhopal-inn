@@ -46,6 +46,31 @@ const InventoryManagement = () => {
   const [isSummaryOpen, setIsSummaryOpen] = useState(false);
   const [summaryDate, setSummaryDate] = useState(new Date());
   const [selectedDayData, setSelectedDayData] = useState(null);
+  const [whoBooked, setWhoBooked] = useState(null); // { title, date, list }
+  const [upcoming, setUpcoming] = useState(null); // null = closed, [] = list
+  const [upcomingLoading, setUpcomingLoading] = useState(false);
+
+  const guestName = (b) => `${b.guestDetails?.firstName || ''} ${b.guestDetails?.lastName && b.guestDetails.lastName !== '-' ? b.guestDetails.lastName : ''}`.trim() || 'Guest';
+  const fmtD = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const openWhoBooked = (room, date) => {
+      const dateStr = formatDateLocal(date);
+      const list = data.bookings.filter(b => {
+          const cat = typeof b.roomCategory === 'object' ? b.roomCategory?._id : b.roomCategory;
+          if (cat !== room._id || b.status === 'Cancelled') return false;
+          const ci = new Date(b.checkInDate).toISOString().split('T')[0];
+          const co = new Date(b.checkOutDate).toISOString().split('T')[0];
+          return dateStr >= ci && dateStr < co;
+      });
+      setWhoBooked({ title: room.title, date: dateStr, list });
+  };
+  const openUpcoming = async () => {
+      setUpcoming([]); setUpcomingLoading(true);
+      try {
+          const res = await axios.get(`${API_BASE}/api/inventory/upcoming-advance`);
+          setUpcoming(res.data || []);
+      } catch (e) { alert(e.response?.data?.message || 'Could not load upcoming bookings'); setUpcoming(null); }
+      finally { setUpcomingLoading(false); }
+  };
 
   useEffect(() => {
     fetchCalendarData();
@@ -312,6 +337,13 @@ const InventoryManagement = () => {
                     <CalendarDays size={20} />
                     <span className="text-xs font-bold uppercase tracking-wider hidden sm:inline">Live Status</span>
                 </button>
+                <button
+                    onClick={openUpcoming}
+                    className="bg-[#000000] text-white hover:bg-slate-800 px-4 py-2 rounded text-sm font-bold"
+                    title="All future advance and group bookings"
+                >
+                    Upcoming advance bookings
+                </button>
                 <button className="border border-[#000000] text-[#000000] hover:bg-[#000000]/5 px-4 py-2 rounded text-sm font-bold">
                     Availability settings
                 </button>
@@ -412,7 +444,7 @@ const InventoryManagement = () => {
                                     {/* Net Booked */}
                                     <div className="h-8 border-b border-slate-200 flex items-center justify-center text-xs">
                                         {cell.netBooked > 0 ? (
-                                            <span className="bg-slate-600 text-white text-[10px] px-3 py-[2px] rounded-full font-bold">{cell.netBooked}</span>
+                                            <button type="button" onClick={() => openWhoBooked(room, date)} title="See who booked" className="bg-slate-600 hover:bg-[#1A2B48] text-white text-[10px] px-3 py-[2px] rounded-full font-bold underline decoration-dotted">{cell.netBooked}</button>
                                         ) : null}
                                     </div>
 
@@ -747,6 +779,82 @@ const InventoryManagement = () => {
                             Close View
                         </button>
                     </div>
+                </div>
+            </div>
+        )}
+            {whoBooked && (
+            <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4" onClick={() => setWhoBooked(null)}>
+                <div className="bg-white w-full max-w-2xl max-h-[85vh] overflow-auto rounded shadow-xl" onClick={e => e.stopPropagation()}>
+                    <div className="flex justify-between items-center p-4 border-b bg-[#1A2B48] text-white sticky top-0">
+                        <div>
+                            <div className="font-bold">{whoBooked.title}</div>
+                            <div className="text-xs opacity-80">Booked for the night of {fmtD(whoBooked.date + 'T00:00:00Z')} · {whoBooked.list.length} room{whoBooked.list.length === 1 ? '' : 's'}</div>
+                        </div>
+                        <button onClick={() => setWhoBooked(null)} className="hover:bg-white/10 p-1 rounded"><X size={20} /></button>
+                    </div>
+                    {whoBooked.list.length === 0 ? (
+                        <p className="p-6 text-sm text-slate-500">No booking found for this night. The number may be a manual count set in the inventory.</p>
+                    ) : (
+                        <table className="w-full text-sm">
+                            <thead className="bg-slate-50 text-[11px] uppercase text-slate-500">
+                                <tr><th className="p-2 text-left">Guest</th><th className="p-2 text-left">Stay</th><th className="p-2 text-left">Source</th><th className="p-2 text-left">Room</th><th className="p-2 text-left">Status</th></tr>
+                            </thead>
+                            <tbody>
+                                {whoBooked.list.map(b => (
+                                    <tr key={b._id} className="border-t">
+                                        <td className="p-2">
+                                            <div className="font-semibold">{guestName(b)}</div>
+                                            <div className="text-xs text-slate-500">{b.guestDetails?.phone || ''}</div>
+                                            {b.groupName && <div className="text-[10px] font-bold uppercase text-indigo-700">Group: {b.groupName}{b.groupSize ? ` (${b.groupSize} rooms)` : ''}</div>}
+                                        </td>
+                                        <td className="p-2 text-xs">{fmtD(b.checkInDate)} → {fmtD(b.checkOutDate)}</td>
+                                        <td className="p-2 text-xs">{b.otaPlatform || b.source || '-'}</td>
+                                        <td className="p-2 text-xs">{b.roomUnit?.roomNumber || 'At check-in'}</td>
+                                        <td className="p-2 text-xs">{b.status}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    )}
+                </div>
+            </div>
+        )}
+
+        {upcoming && (
+            <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4" onClick={() => setUpcoming(null)}>
+                <div className="bg-white w-full max-w-3xl max-h-[85vh] overflow-auto rounded shadow-xl" onClick={e => e.stopPropagation()}>
+                    <div className="flex justify-between items-center p-4 border-b bg-[#1A2B48] text-white sticky top-0">
+                        <div>
+                            <div className="font-bold">Upcoming advance bookings</div>
+                            <div className="text-xs opacity-80">Guests who have booked but not arrived yet, earliest first</div>
+                        </div>
+                        <button onClick={() => setUpcoming(null)} className="hover:bg-white/10 p-1 rounded"><X size={20} /></button>
+                    </div>
+                    {upcomingLoading ? <p className="p-6 text-sm text-slate-500">Loading…</p> : upcoming.length === 0 ? (
+                        <p className="p-6 text-sm text-slate-500">No upcoming advance bookings.</p>
+                    ) : (
+                        <div className="divide-y">
+                            {upcoming.map(g => (
+                                <div key={g.key} className="p-4">
+                                    <div className="flex flex-wrap justify-between gap-2">
+                                        <div>
+                                            <div className="font-bold">{g.name || 'Guest'} {g.groupId && <span className="ml-1 text-[10px] uppercase bg-indigo-100 text-indigo-700 px-2 py-[1px] rounded">Group · {g.rooms} rooms</span>}</div>
+                                            <div className="text-xs text-slate-500">{g.phone} · {g.source}</div>
+                                        </div>
+                                        <div className="text-right text-xs">
+                                            <div className="font-semibold">{fmtD(g.firstIn)} → {fmtD(g.lastOut)}</div>
+                                            <div>Total ₹{Math.round(g.total).toLocaleString('en-IN')} · Paid ₹{Math.round(g.paid).toLocaleString('en-IN')} · <span className={g.balance > 0 ? 'text-rose-600 font-bold' : ''}>Due ₹{Math.round(g.balance).toLocaleString('en-IN')}</span></div>
+                                        </div>
+                                    </div>
+                                    <ul className="mt-2 text-xs text-slate-700 space-y-1">
+                                        {g.lines.map((l, i) => (
+                                            <li key={i}>{l.count} × {l.type} · {fmtD(l.checkIn + 'T00:00:00Z')} → {fmtD(l.checkOut + 'T00:00:00Z')}{l.rate ? ` · ₹${l.rate}/night` : ''}</li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                 </div>
             </div>
         )}
