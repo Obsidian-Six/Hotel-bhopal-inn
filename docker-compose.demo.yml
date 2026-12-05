@@ -27,9 +27,15 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=web-proxy"
-      - "traefik.http.routers.hotel-demo-web.rule=Host(`demo.hotelbhopalinn.com`) || Host(`hoteldemo.46.28.44.192.sslip.io`)"
+      # Two routers = two separate certificates (one address failing can't block the other)
+      - "traefik.http.routers.hotel-demo-web.rule=Host(`demo.hotelbhopalinn.com`)"
       - "traefik.http.routers.hotel-demo-web.entrypoints=websecure"
       - "traefik.http.routers.hotel-demo-web.tls.certresolver=myresolver"
+      - "traefik.http.routers.hotel-demo-web.service=hotel-demo-web"
+      - "traefik.http.routers.hotel-demo-sslip.rule=Host(`hoteldemo.46.28.44.192.sslip.io`)"
+      - "traefik.http.routers.hotel-demo-sslip.entrypoints=websecure"
+      - "traefik.http.routers.hotel-demo-sslip.tls.certresolver=myresolver"
+      - "traefik.http.routers.hotel-demo-sslip.service=hotel-demo-web"
       - "traefik.http.services.hotel-demo-web.loadbalancer.server.port=80"
     restart: always
 
