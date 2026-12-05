@@ -57,7 +57,7 @@ router.get('/extranet-calendar', protect, admin, async (req, res) => {
             $or: [
                 { checkInDate: { $lte: end }, checkOutDate: { $gt: start } }
             ]
-        });
+        }).populate('roomUnit', 'roomNumber');
 
         // We will send this raw data to the frontend, and the frontend will process it into the matrix.
         res.json({
@@ -65,6 +65,47 @@ router.get('/extranet-calendar', protect, admin, async (req, res) => {
             dailyInventory,
             bookings
         });
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
+// Upcoming advance / group bookings (not yet arrived), for the Inventory Calendar list
+router.get('/upcoming-advance', protect, admin, async (req, res) => {
+    try {
+        const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+        const list = await Booking.find({
+            status: { $in: ['Pending', 'Confirmed'] },
+            checkInDate: { $gte: new Date(todayStr + 'T00:00:00.000Z') }
+        }).populate('roomCategory', 'title').sort({ checkInDate: 1 }).limit(500).lean();
+        const groups = new Map();
+        for (const b of list) {
+            const key = b.groupId || String(b._id);
+            if (!groups.has(key)) {
+                groups.set(key, {
+                    key, groupId: b.groupId || null,
+                    name: b.groupName || `${b.guestDetails?.firstName || ''} ${b.guestDetails?.lastName && b.guestDetails.lastName !== '-' ? b.guestDetails.lastName : ''}`.trim(),
+                    phone: b.guestDetails?.phone || '', source: b.otaPlatform || b.source || '',
+                    firstIn: b.checkInDate, lastOut: b.checkOutDate, rooms: 0, total: 0, paid: 0, balance: 0, lines: {}
+                });
+            }
+            const g = groups.get(key);
+            g.rooms += 1;
+            if (b.checkInDate < g.firstIn) g.firstIn = b.checkInDate;
+            if (b.checkOutDate > g.lastOut) g.lastOut = b.checkOutDate;
+            g.total += Number(b.financials?.totalAmount) || 0;
+            g.paid += Number(b.financials?.amountPaid) || 0;
+            g.balance += Number(b.financials?.balance) || 0;
+            const ci = new Date(b.checkInDate).toISOString().slice(0, 10);
+            const co = new Date(b.checkOutDate).toISOString().slice(0, 10);
+            const type = b.roomCategory?.title || 'Room';
+            const lk = `${type}|${ci}|${co}|${b.financials?.roomTariff || 0}`;
+            if (!g.lines[lk]) g.lines[lk] = { type, checkIn: ci, checkOut: co, rate: b.financials?.roomTariff || 0, count: 0 };
+            g.lines[lk].count += 1;
+        }
+        const out = [...groups.values()].map(g => ({ ...g, lines: Object.values(g.lines).sort((a, b) => a.checkIn.localeCompare(b.checkIn)) }))
+            .sort((a, b) => new Date(a.firstIn) - new Date(b.firstIn));
+        res.json(out);
     } catch (err) {
         res.status(500).json({ message: err.message });
     }

@@ -369,21 +369,30 @@ router.post('/group', protect, admin, async (req, res) => {
         if (!guestDetails || !guestDetails.firstName || !guestDetails.phone) {
             return res.status(400).json({ message: 'Guest / party contact name and phone are required' });
         }
-        if (!checkInDate || !checkOutDate || checkOutDate <= checkInDate) {
-            return res.status(400).json({ message: 'Choose a valid check-in and check-out date' });
-        }
+        const ymd = (v) => (v ? String(v).slice(0, 10) : '');
         const todayStr = new Date().toISOString().split('T')[0];
-        if (checkInDate < todayStr) {
-            return res.status(400).json({ message: 'Group bookings must start today or later' });
-        }
+        // Each room-type line may carry its own dates; blank dates fall back to the group dates
         const lines = (Array.isArray(rooms) ? rooms : [])
-            .map(r => ({ roomCategory: r.roomCategory, count: Math.max(0, parseInt(r.count, 10) || 0), rate: Math.max(0, Number(r.rate) || 0) }))
+            .map(r => ({
+                roomCategory: r.roomCategory,
+                count: Math.max(0, parseInt(r.count, 10) || 0),
+                rate: Math.max(0, Number(r.rate) || 0),
+                checkInDate: ymd(r.checkInDate) || ymd(checkInDate),
+                checkOutDate: ymd(r.checkOutDate) || ymd(checkOutDate)
+            }))
             .filter(r => r.roomCategory && r.count > 0);
         const totalRooms = lines.reduce((a, r) => a + r.count, 0);
         if (!lines.length || totalRooms < 1) return res.status(400).json({ message: 'Add at least one room' });
         if (totalRooms > 60) return res.status(400).json({ message: 'Too many rooms in one group' });
-
-        const nights = Math.max(1, Math.round((new Date(checkOutDate) - new Date(checkInDate)) / 86400000));
+        for (const line of lines) {
+            if (!line.checkInDate || !line.checkOutDate || line.checkOutDate <= line.checkInDate) {
+                return res.status(400).json({ message: 'Choose a valid check-in and check-out date for every room line' });
+            }
+            if (line.checkInDate < todayStr) {
+                return res.status(400).json({ message: 'Group bookings must start today or later' });
+            }
+            line.nights = Math.max(1, Math.round((new Date(line.checkOutDate) - new Date(line.checkInDate)) / 86400000));
+        }
 
         // Availability check per room type and night (warn, staff can still force)
         const shortages = [];
@@ -391,8 +400,8 @@ router.post('/group', protect, admin, async (req, res) => {
             const cat = await Room.findById(line.roomCategory);
             if (!cat) return res.status(400).json({ message: 'Unknown room type' });
             const unitsTotal = await RoomUnit.countDocuments({ category: line.roomCategory, roomNumber: { $not: /^test/i } });
-            const curr = new Date(checkInDate);
-            const end = new Date(checkOutDate);
+            const curr = new Date(line.checkInDate);
+            const end = new Date(line.checkOutDate);
             while (curr < end) {
                 const dateStr = curr.toISOString().split('T')[0];
                 const overlapping = await Booking.countDocuments({
@@ -401,7 +410,11 @@ router.post('/group', protect, admin, async (req, res) => {
                     checkInDate: { $lte: new Date(dateStr + 'T23:59:59.999Z') },
                     checkOutDate: { $gt: new Date(dateStr + 'T00:00:00.000Z') }
                 });
-                const free = unitsTotal - overlapping;
+                // rooms of the same type already asked for earlier in this request on this night
+                const alsoAsked = lines.filter(l => l !== line && String(l.roomCategory) === String(line.roomCategory)
+                    && lines.indexOf(l) < lines.indexOf(line) && l.checkInDate <= dateStr && l.checkOutDate > dateStr)
+                    .reduce((a, l) => a + l.count, 0);
+                const free = unitsTotal - overlapping - alsoAsked;
                 if (line.count > free) shortages.push(`${cat.title || cat.category}: ${Math.max(0, free)} free on ${dateStr}, asked ${line.count}`);
                 curr.setDate(curr.getDate() + 1);
             }
@@ -411,7 +424,7 @@ router.post('/group', protect, admin, async (req, res) => {
         }
 
         const groupId = new mongoose.Types.ObjectId().toString();
-        const grandTotal = lines.reduce((a, r) => a + r.count * r.rate * nights, 0);
+        const grandTotal = lines.reduce((a, r) => a + r.count * r.rate * r.nights, 0);
         const paidAmt = Math.max(0, Number(amountPaid) || 0);
         const label = (groupName || `${guestDetails.firstName} ${guestDetails.lastName || ''}`).trim();
         const staffName = req.user ? `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim() || 'FrontDesk' : 'FrontDesk';
@@ -425,8 +438,8 @@ router.post('/group', protect, admin, async (req, res) => {
                     guestDetails: { ...guestDetails, lastName: guestDetails.lastName || '-' },
                     roomCategory: line.roomCategory,
                     roomUnit: null,
-                    checkInDate,
-                    checkOutDate,
+                    checkInDate: line.checkInDate,
+                    checkOutDate: line.checkOutDate,
                     financials: isLeader ? {
                         roomTariff: line.rate,
                         totalAmount: grandTotal,
@@ -486,8 +499,8 @@ router.post('/group', protect, admin, async (req, res) => {
             }
 
             // Inventory count per night for this room type
-            const curr = new Date(checkInDate);
-            const end = new Date(checkOutDate);
+            const curr = new Date(line.checkInDate);
+            const end = new Date(line.checkOutDate);
             while (curr < end) {
                 const utcDate = new Date(curr.toISOString().split('T')[0]);
                 utcDate.setUTCHours(0, 0, 0, 0);

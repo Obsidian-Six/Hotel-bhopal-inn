@@ -380,7 +380,11 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
     const rooms = Math.max(1, Number(walkInForm.numberOfRooms) || 1);
     const groupRows = walkInForm.bookingType === 'Advance' ? (walkInForm.groupRooms || []) : null;
     const calculatedTotal = groupRows
-      ? groupRows.reduce((sum, r) => sum + (Number(r.count) || 0) * (Number(r.rate) || 0) * nights, 0)
+      ? groupRows.reduce((sum, r) => {
+          const ci = r.checkIn || walkInForm.checkInDate, co = r.checkOut || walkInForm.checkOutDate;
+          const n = Math.max(1, Math.round((new Date(co) - new Date(ci)) / 86400000) || 1);
+          return sum + (Number(r.count) || 0) * (Number(r.rate) || 0) * n;
+        }, 0)
       : (Number(walkInForm.financials.roomTariff) || 0) * nights * rooms;
     const calculatedBalance = Math.max(0, calculatedTotal - (Number(walkInForm.financials.amountPaid) || 0));
 
@@ -576,7 +580,7 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
           guestDetails: walkInForm.guestDetails,
           checkInDate: walkInForm.checkInDate,
           checkOutDate: walkInForm.checkOutDate,
-          rooms: rows.map(r => ({ roomCategory: r.roomCategory, count: Number(r.count), rate: Number(r.rate) || 0 })),
+          rooms: rows.map(r => ({ roomCategory: r.roomCategory, count: Number(r.count), rate: Number(r.rate) || 0, checkInDate: r.checkIn || walkInForm.checkInDate, checkOutDate: r.checkOut || walkInForm.checkOutDate })),
           source: walkInForm.source,
           otaPlatform: walkInForm.otaPlatform,
           otaReferenceId: walkInForm.otaReferenceId,
@@ -2454,7 +2458,18 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                          <label className="block text-[10px] font-black text-slate-400 uppercase mb-1">Rate / Night ₹</label>
                          <input type="number" min="0" className="w-full border-2 border-slate-200 p-3 text-sm bg-white font-semibold focus:outline-none focus:border-[#1A2B48]" value={row.rate} onChange={e => updateGroupRow(idx, { rate: e.target.value, rateAuto: false })} required />
                        </div>
-                       <div className="col-span-2 sm:col-span-1 flex justify-center pb-3">
+                       <div className="col-span-6 sm:col-span-3">
+                         <label className="block text-[10px] font-black text-slate-400 uppercase mb-1">Check-in (this line)</label>
+                         <input type="date" min={new Date().toISOString().split('T')[0]} className="w-full border-2 border-slate-200 p-3 text-sm bg-white font-semibold focus:outline-none focus:border-[#1A2B48]" value={row.checkIn || walkInForm.checkInDate || ''} onChange={e => updateGroupRow(idx, { checkIn: e.target.value, ...((row.checkOut || walkInForm.checkOutDate) <= e.target.value ? { checkOut: new Date(new Date(e.target.value).getTime() + 86400000).toISOString().split('T')[0] } : {}) })} />
+                       </div>
+                       <div className="col-span-6 sm:col-span-3">
+                         <label className="block text-[10px] font-black text-slate-400 uppercase mb-1">Check-out (this line)</label>
+                         <input type="date" min={row.checkIn || walkInForm.checkInDate || ''} className="w-full border-2 border-slate-200 p-3 text-sm bg-white font-semibold focus:outline-none focus:border-[#1A2B48]" value={row.checkOut || walkInForm.checkOutDate || ''} onChange={e => updateGroupRow(idx, { checkOut: e.target.value })} />
+                       </div>
+                       <div className="col-span-12 sm:col-span-6 text-[11px] text-slate-500 pb-3">
+                         {(() => { const ci = row.checkIn || walkInForm.checkInDate, co = row.checkOut || walkInForm.checkOutDate; const n = Math.max(1, Math.round((new Date(co) - new Date(ci)) / 86400000) || 1); return `${row.count || 0} room${Number(row.count) === 1 ? '' : 's'} × ${n} night${n === 1 ? '' : 's'} × ₹${Number(row.rate) || 0} = ₹${((Number(row.count) || 0) * n * (Number(row.rate) || 0)).toLocaleString('en-IN')}`; })()}
+                       </div>
+                       <div className="col-span-12 sm:col-span-12 flex justify-end pb-1">
                          {(walkInForm.groupRooms || []).length > 1 && (
                            <button type="button" onClick={() => removeGroupRow(idx)} className="text-rose-600 hover:text-rose-800" aria-label="Remove room type"><X size={18} /></button>
                          )}
@@ -2462,7 +2477,7 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                      </div>
                    ))}
                    <button type="button" onClick={addGroupRow} className="text-xs font-black uppercase text-[#1A2B48] border-2 border-dashed border-[#1A2B48]/40 w-full py-2 hover:bg-white">+ Add another room type</button>
-                   <p className="text-[11px] text-slate-500">The full bill and advance go on one group bill. Each room is checked in separately on arrival, when you pick its room number.</p>
+                   <p className="text-[11px] text-slate-500">Each line can have its own dates and rate (e.g. 5 Double Deluxe from 6 Dec, 10 more on 9 Dec). Lines left on the main dates use those. The full bill and advance go on one group bill. Each room is checked in on arrival, when you pick its room number.</p>
                  </div>
                ) : (
                <div className="grid grid-cols-2 gap-6">
