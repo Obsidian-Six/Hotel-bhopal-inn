@@ -26,6 +26,12 @@ const DemoStart = () => (
         <Card who="Reception view" title="Staff Admin" login={DEMO_LOGINS.staff} to="/admin-login"
           points={['Front desk: check-in, check-out, room move', 'Collect payment, food bill and KOT', 'Auto checkout and pending dues', 'Fix last 2 days of entries, logged', 'Stock and guest reviews']} />
       </div>
+      <div className="bg-white/10 border border-white/20 rounded-xl p-5 mt-6 text-white">
+        <p className="text-[11px] font-black uppercase tracking-widest text-amber-300">Staff phone app</p>
+        <h2 className="text-xl font-black mt-1">Daily Ops — shift reports, housekeeping, owner alerts</h2>
+        <p className="text-sm text-slate-200 mt-1">Log in as Owner to see the dashboard, or as any staff member to fill a report. PIN for everyone: <b>1234</b>. Works on phones and can be installed like an app.</p>
+        <a href="https://opsdemo.46.28.44.192.sslip.io" className="inline-block mt-3 bg-amber-400 text-slate-900 px-5 py-2.5 rounded-lg font-black uppercase text-sm">Open Daily Ops demo</a>
+      </div>
       <p className="text-slate-300 text-xs mt-8">All guests, phone numbers and amounts here are made up. Online payment, password change, email linking and photo uploads are switched off in the demo. <Link to="/rooms" className="underline">See the guest booking website</Link></p>
     </div>
   </div>

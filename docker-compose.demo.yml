@@ -39,6 +39,22 @@ services:
       - "traefik.http.services.hotel-demo-web.loadbalancer.server.port=80"
     restart: always
 
+  demo-ops:
+    build: ./ops-demo
+    container_name: hotel-demo-ops
+    env_file: [./demo.env]
+    depends_on: [demo-api]
+    networks: [demo-net, web-proxy]
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=web-proxy"
+      - "traefik.http.routers.hotel-demo-ops.rule=Host(`opsdemo.46.28.44.192.sslip.io`)"
+      - "traefik.http.routers.hotel-demo-ops.entrypoints=websecure"
+      - "traefik.http.routers.hotel-demo-ops.tls.certresolver=myresolver"
+      - "traefik.http.routers.hotel-demo-ops.service=hotel-demo-ops"
+      - "traefik.http.services.hotel-demo-ops.loadbalancer.server.port=80"
+    restart: always
+
 networks:
   demo-net: {}
   web-proxy:
