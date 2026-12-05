@@ -27,7 +27,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=web-proxy"
-      - "traefik.http.routers.hotel-demo-web.rule=Host(`demo.hotelbhopalinn.com`)"
+      - "traefik.http.routers.hotel-demo-web.rule=Host(`demo.hotelbhopalinn.com`) || Host(`hoteldemo.46.28.44.192.sslip.io`)"
       - "traefik.http.routers.hotel-demo-web.entrypoints=websecure"
       - "traefik.http.routers.hotel-demo-web.tls.certresolver=myresolver"
       - "traefik.http.services.hotel-demo-web.loadbalancer.server.port=80"
