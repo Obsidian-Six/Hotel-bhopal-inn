@@ -9,6 +9,7 @@ import BanquetManagement from '@/components/admin/BanquetManagement';
 
 import OfferManagement from '@/components/admin/OfferManagement';
 import InventoryManagement from '@/components/admin/InventoryManagement';
+import RoomAvailability from '@/components/admin/RoomAvailability';
 import FrontDeskManagement from '@/components/admin/FrontDeskManagement';
 import FinanceManagement from '@/components/admin/FinanceManagement';
 import StockInventory from '@/components/admin/StockInventory';
@@ -232,6 +233,13 @@ const AdminDashboard = ({ portalMode }) => {
             </button>
           )}
           <button 
+            onClick={() => goTab('availability')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-sm text-xs font-bold uppercase tracking-wider transition-all ${activeTab === 'availability' ? 'bg-[#BFA37E] text-white shadow-md' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}
+          >
+            <Bed size={18} className="shrink-0 text-emerald-400" />
+            <span className="truncate">Room Availability</span>
+          </button>
+          <button 
             onClick={() => goTab('inventory')}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-sm text-xs font-bold uppercase tracking-wider transition-all ${activeTab === 'inventory' ? 'bg-[#BFA37E] text-white shadow-md' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}
           >
@@ -438,6 +446,8 @@ const AdminDashboard = ({ portalMode }) => {
             <FrontDeskManagement isSuperAdmin={isSuperAdminView} role={isSuperAdminView ? 'Super Admin' : 'Admin'} />
           ) : activeTab === 'analytics' ? (
             <FrontDeskAnalytics isSuperAdmin={isSuperAdminView} />
+          ) : activeTab === 'availability' ? (
+            <RoomAvailability />
           ) : activeTab === 'inventory' ? (
             <InventoryManagement />
           ) : activeTab === 'finance' ? (
