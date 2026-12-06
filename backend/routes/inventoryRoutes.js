@@ -70,6 +70,68 @@ router.get('/extranet-calendar', protect, admin, async (req, res) => {
     }
 });
 
+// Room availability: free rooms per night, per type, per room number (quick "do we have rooms?" screen)
+router.get('/availability', protect, admin, async (req, res) => {
+    try {
+        const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+        const from = /^\d{4}-\d{2}-\d{2}$/.test(req.query.from || '') ? req.query.from : todayStr;
+        const days = Math.min(62, Math.max(1, parseInt(req.query.days, 10) || 14));
+        const nights = [];
+        for (let i = 0; i < days; i++) nights.push(new Date(Date.parse(from + 'T00:00:00Z') + i * 86400000).toISOString().slice(0, 10));
+        const last = nights[nights.length - 1];
+
+        const cats = await Room.find({ isActive: true }).select('title category details').lean();
+        const units = await RoomUnit.find({ roomNumber: { $not: /^test/i } }).select('roomNumber category status').lean();
+        const bookings = await Booking.find({
+            status: { $in: ['Pending', 'Confirmed', 'Checked-In'] },
+            checkInDate: { $lt: new Date(last + 'T23:59:59.999Z') },
+            checkOutDate: { $gt: new Date(from + 'T00:00:00.000Z') }
+        }).select('guestDetails roomCategory roomUnit checkInDate checkOutDate status source otaPlatform groupName').populate('roomUnit', 'roomNumber').lean();
+        const blocks = await DailyInventory.find({
+            date: { $gte: new Date(from + 'T00:00:00.000Z'), $lte: new Date(last + 'T23:59:59.999Z') },
+            blockedCount: { $gt: 0 }
+        }).select('roomCategory date blockedCount').lean();
+
+        const ymd = d => new Date(d).toISOString().slice(0, 10);
+        const nameOf = b => `${b.guestDetails?.firstName || ''} ${b.guestDetails?.lastName && b.guestDetails.lastName !== '-' ? b.guestDetails.lastName : ''}`.trim() || 'Guest';
+        const sorted = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
+
+        const out = nights.map(night => {
+            let totalRooms = 0, totalFree = 0, totalBooked = 0;
+            const types = cats.map(cat => {
+                const cid = String(cat._id);
+                const myUnits = units.filter(u => String(u.category) === cid).sort((a, b) => sorted(a.roomNumber, b.roomNumber));
+                const onNight = bookings.filter(b => String(b.roomCategory) === cid && ymd(b.checkInDate) <= night && ymd(b.checkOutDate) > night);
+                const taken = new Map();
+                const waiting = [];
+                for (const b of onNight) {
+                    const num = b.roomUnit?.roomNumber;
+                    const info = { id: b._id, guest: nameOf(b), phone: b.guestDetails?.phone || '', status: b.status, source: b.otaPlatform || b.source || '', group: b.groupName || '', checkIn: ymd(b.checkInDate), checkOut: ymd(b.checkOutDate) };
+                    if (num && myUnits.some(u => u.roomNumber === num) && !taken.has(num)) taken.set(num, info);
+                    else waiting.push(info);
+                }
+                const blocked = blocks.filter(x => String(x.roomCategory) === cid && ymd(x.date) === night).reduce((a, x) => a + (x.blockedCount || 0), 0);
+                const repair = night === todayStr ? myUnits.filter(u => u.status === 'Maintenance' && !taken.has(u.roomNumber)).length : 0;
+                const rooms = myUnits.map(u => ({
+                    number: u.roomNumber,
+                    state: taken.has(u.roomNumber) ? 'booked' : (night === todayStr && u.status === 'Maintenance') ? 'repair' : 'open',
+                    cleaning: night === todayStr && u.status === 'Dirty',
+                    booking: taken.get(u.roomNumber) || null
+                }));
+                const total = myUnits.length;
+                const booked = taken.size + waiting.length;
+                const free = total - booked - blocked - repair;
+                totalRooms += total; totalBooked += booked; totalFree += Math.max(0, free);
+                return { id: cid, name: cat.title || cat.category, total, booked, free, blocked, repair, noRoomYet: waiting, rooms };
+            });
+            return { date: night, totalRooms, totalBooked, totalFree, overbooked: types.some(t => t.free < 0), types };
+        });
+        res.json({ today: todayStr, from, nights: out });
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
 // Upcoming advance / group bookings (not yet arrived), for the Inventory Calendar list
 router.get('/upcoming-advance', protect, admin, async (req, res) => {
     try {
