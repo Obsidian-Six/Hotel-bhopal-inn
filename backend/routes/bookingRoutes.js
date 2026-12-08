@@ -1603,5 +1603,55 @@ router.post('/:id/extend', protect, async (req, res) => {
     }
 });
 
+// POST: move a booking that has no room number yet to another room type (fixes overbooked nights)
+router.post('/:id/change-type', protect, admin, async (req, res) => {
+    try {
+        const { roomCategory, force } = req.body;
+        const booking = await Booking.findById(req.params.id);
+        if (!booking) return res.status(404).json({ message: 'Booking not found' });
+        if (!['Pending', 'Confirmed'].includes(booking.status) || booking.roomUnit) {
+            return res.status(400).json({ message: 'Only bookings not checked in yet (no room number) can change room type. For a guest in house, use Move room.' });
+        }
+        const target = await Room.findById(roomCategory);
+        if (!target || target.isActive === false) return res.status(400).json({ message: 'Choose a valid room type' });
+        const fromId = String(booking.roomCategory);
+        if (fromId === String(target._id)) return res.status(400).json({ message: 'Booking is already in this room type' });
+        const from = await Room.findById(fromId);
+
+        const ymd = d => new Date(d).toISOString().slice(0, 10);
+        const nights = [];
+        for (let t = Date.parse(ymd(booking.checkInDate) + 'T00:00:00Z'); t < Date.parse(ymd(booking.checkOutDate) + 'T00:00:00Z'); t += 86400000) nights.push(new Date(t).toISOString().slice(0, 10));
+        const units = await RoomUnit.countDocuments({ category: target._id, roomNumber: { $not: /^test/i } });
+        const full = [];
+        for (const n of nights) {
+            const used = await Booking.countDocuments({
+                roomCategory: target._id, status: { $in: ['Pending', 'Confirmed', 'Checked-In'] },
+                checkInDate: { $lte: new Date(n + 'T23:59:59.999Z') }, checkOutDate: { $gt: new Date(n + 'T00:00:00.000Z') }
+            });
+            const di = await DailyInventory.findOne({ roomCategory: target._id, date: new Date(n + 'T00:00:00.000Z') }).select('blockedCount').lean();
+            if (used + (di?.blockedCount || 0) >= units) full.push(n);
+        }
+        if (full.length && !force) return res.status(409).json({ message: `${target.title} is full on ${full.join(', ')}`, requiresForce: true });
+
+        booking.roomCategory = target._id;
+        booking.editLog = booking.editLog || [];
+        booking.editLog.push({ by: `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim() || req.user.email, role: req.user.role, at: new Date(),
+            changes: `Room type: ${from ? from.title : 'old type'} → ${target.title}` });
+        await booking.save();
+
+        // keep the Inventory Calendar's manual counts in step
+        for (const n of nights) {
+            const day = new Date(n + 'T00:00:00.000Z');
+            await DailyInventory.updateOne({ roomCategory: fromId, date: day, bookingsCount: { $gt: 0 } }, { $inc: { bookingsCount: -1 } });
+            await DailyInventory.updateOne({ roomCategory: target._id, date: day, bookingsCount: { $gt: 0 } }, { $inc: { bookingsCount: 1 } });
+        }
+        const io = req.app.get('socketio');
+        if (io) { io.emit('inventory_updated', {}); io.emit('booking_updated', { type: 'change-type', id: booking._id }); }
+        res.json({ message: `Moved to ${target.title}`, booking });
+    } catch (err) {
+        res.status(400).json({ message: err.message });
+    }
+});
+
 module.exports = router;
 
