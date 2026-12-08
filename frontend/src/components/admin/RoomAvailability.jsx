@@ -154,15 +154,19 @@ const RoomAvailability = () => {
                             <b>Overbooked by {-t.free}.</b> {t.noRoomYet.length ? `Move ${-t.free} booking${t.free === -1 ? '' : 's'} below to a type with free rooms.` : 'All these guests already have room numbers. Use Move room on Front Desk.'}
                           </div>
                         )}
+                        {!(n.date === today || t.rooms.some(r => r.state !== 'open')) ? (
+                          <div className="px-3 pt-3 text-xs text-slate-500">Room numbers for this date are given at check-in. Go by the free count.</div>
+                        ) : (
                         <div className="p-3 flex flex-wrap gap-2">
                           {t.rooms.map(r => (
                             <button key={r.number} type="button" onClick={() => r.booking && setRoomInfo({ number: r.number, type: t.name, ...r.booking })}
                               className={`w-20 py-1.5 text-center border text-sm font-bold ${r.state === 'booked' ? 'bg-rose-50 border-rose-200 text-rose-700' : r.state === 'repair' ? 'bg-slate-100 border-slate-300 text-slate-400' : 'bg-emerald-50 border-emerald-300 text-emerald-700'}`}>
                               {r.number}
-                              <div className="text-[10px] font-medium truncate px-1">{r.booking ? r.booking.guest.split(' ')[0] : r.state === 'repair' ? 'repair' : 'empty'}</div>
+                              <div className="text-[10px] font-medium truncate px-1">{r.booking ? r.booking.guest.split(' ')[0] : r.state === 'repair' ? 'repair' : t.noRoomYet.length ? 'not given' : 'empty'}</div>
                             </button>
                           ))}
                         </div>
+                        )}
                         {t.noRoomYet.length > 0 && (
                           <div className="px-3 pb-3">
                             <div className="text-xs font-bold text-slate-600 mb-1">Sold, room number given at check-in ({t.noRoomYet.length}):</div>
