@@ -121,10 +121,10 @@ router.get('/availability', protect, admin, async (req, res) => {
                 const total = myUnits.length;
                 const booked = taken.size + waiting.length;
                 const free = total - booked - blocked - repair;
-                totalRooms += total; totalBooked += booked; totalFree += Math.max(0, free);
+                totalRooms += total; totalBooked += booked; totalFree += free; // overall: rooms − sold (an overbooked type uses up rooms of the others)
                 return { id: cid, name: cat.title || cat.category, total, booked, free, blocked, repair, noRoomYet: waiting, rooms };
             });
-            return { date: night, totalRooms, totalBooked, totalFree, overbooked: types.some(t => t.free < 0), types };
+            return { date: night, totalRooms, totalBooked, totalFree, unsellable: types.reduce((a, t) => a + t.blocked + t.repair, 0), overbooked: types.some(t => t.free < 0), types };
         });
         res.json({ today: todayStr, from, nights: out });
     } catch (err) {
