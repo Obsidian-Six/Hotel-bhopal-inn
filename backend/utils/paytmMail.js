@@ -12,11 +12,14 @@ const paytm = require('./paytm');
 const PAYTM_DOMAIN = /@([a-z0-9-]+\.)*(paytm\.com|paytmpayments\.com|paytmbank\.com|paytm\.in|paytmmail\.com)$/i;
 const isPaytmSender = (addr) => PAYTM_DOMAIN.test(String(addr || '').trim());
 
+// Only the topmost Authentication-Results header counts: Gmail adds it on
+// arrival, while lower ones could have been written by the sender.
 const authenticated = (parsed) => {
-    const h = parsed.headers && parsed.headers.get('authentication-results');
-    const text = Array.isArray(h) ? h.join(' ') : String(h || '');
+    const first = (parsed.headerLines || []).find(h => h.key === 'authentication-results');
+    const text = first ? String(first.line).replace(/^authentication-results:\s*/i, '').replace(/\s+/g, ' ') : '';
+    if (!/^mx\.google\.com\b/i.test(text)) return false;
     const m = text.match(/dmarc=pass[^;]*header\.from=([^\s;]+)/i);
-    return !!(m && /paytm/i.test(m[1]));
+    return !!(m && /(^|\.)(paytm\.com|paytmpayments\.com|paytmbank\.com|paytm\.in|paytmmail\.com)$/i.test(m[1]));
 };
 
 // parsed: mailparser result. Returns { read, added, note }
