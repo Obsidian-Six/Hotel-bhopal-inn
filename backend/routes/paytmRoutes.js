@@ -16,6 +16,7 @@ const notify = (req, data) => { const io = req.app.get('socketio'); if (io) io.e
 // Paytm calls this when a payment completes (configured on Paytm's side).
 router.post('/webhook', express.urlencoded({ extended: false }), async (req, res) => {
     try {
+        if (!paytm.isConfigured()) await paytm.loadSavedKeys();
         const r = paytm.fromWebhook(req.body);
         if (!r.ok) return res.status(400).send('rejected');
         if (r.row) {
@@ -31,6 +32,7 @@ router.post('/webhook', express.urlencoded({ extended: false }), async (req, res
 
 router.get('/status', protect, superAdmin, async (req, res) => {
     try {
+        await paytm.loadSavedKeys();
         const [state, count, latest] = await Promise.all([
             PaytmState.findOne({ key: 'sync' }).lean(),
             PaytmPayment.countDocuments(),
@@ -38,6 +40,8 @@ router.get('/status', protect, superAdmin, async (req, res) => {
         ]);
         res.json({
             configured: paytm.isConfigured(),
+            mid: paytm.maskedMid(),
+            keysIn: paytm.isConfigured() ? (paytm.keysFromEnv() ? 'server' : 'admin') : '',
             lastSyncAt: state?.lastSyncAt || null,
             lastSyncOk: state?.lastSyncOk ?? null,
             lastError: state?.lastError || '',
@@ -45,6 +49,20 @@ router.get('/status', protect, superAdmin, async (req, res) => {
             latestPayment: latest?.paidAt || null
         });
     } catch (e) { res.status(500).json({ message: e.message }); }
+});
+
+// "Connect Paytm" box: save the MID + Merchant Key (checked with Paytm first), or remove them
+router.post('/keys', protect, superAdmin, async (req, res) => {
+    try {
+        if (paytm.keysFromEnv()) return res.status(400).json({ message: 'Paytm keys are already set on the server.' });
+        const r = await paytm.saveKeys(req.body?.mid, req.body?.key, who(req));
+        paytm.syncFromApi().then(x => notify(req, x)).catch(() => {});
+        res.json({ ok: true, ...r });
+    } catch (e) { res.status(400).json({ message: e.message }); }
+});
+router.delete('/keys', protect, superAdmin, async (req, res) => {
+    try { await paytm.removeKeys(); res.json({ ok: true }); }
+    catch (e) { res.status(500).json({ message: e.message }); }
 });
 
 router.post('/sync', protect, superAdmin, async (req, res) => {

@@ -16,7 +16,12 @@ const PaytmStateSchema = new mongoose.Schema({
     lastSyncOk: Boolean,
     coveredTo: Date,       // Paytm data is complete up to this time (end of the latest successful pull)
     lastError: { type: String, default: '' },
-    lastAdded: { type: Number, default: 0 }
+    lastAdded: { type: Number, default: 0 },
+    // key "creds": Paytm keys saved from the admin (Merchant Key encrypted)
+    mid: { type: String, default: '' },
+    keyEnc: { type: String, default: '' },
+    by: { type: String, default: '' },
+    at: Date
 });
 
 module.exports = {

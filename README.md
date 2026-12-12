@@ -105,7 +105,7 @@ Matching uses amount and time, not names: Paytm does not return the payer's name
 
 Paytm data comes in three ways:
 1. **Upload** the Payments report (CSV or Excel) from the Paytm dashboard. Works with no setup.
-2. **Automatic pull** every 30 minutes (Paytm Order List API). Add to `backend/.env` and restart:
+2. **Automatic pull** every 30 minutes (Paytm Order List API). Easiest: paste the Production MID and Merchant Key into the **Connect Paytm** box on the screen (checked with Paytm, key stored encrypted). Or add them to `backend/.env` and restart:
    ```env
    PAYTM_MID=your_live_merchant_id
    PAYTM_MERCHANT_KEY=your_live_merchant_key

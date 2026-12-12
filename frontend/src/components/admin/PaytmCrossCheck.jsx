@@ -9,7 +9,7 @@ import { socket } from '@/lib/socket';
 const API = `${config.API_URL}/api/paytm`;
 const istToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 const addDays = (ymd, n) => new Date(Date.parse(ymd + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
-const rs = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+const rs = (n) => `${Number(n) < 0 ? '−' : ''}₹${Math.abs(Number(n || 0)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const when = (d) => d ? new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
 const dayLabel = (ymd) => new Date(ymd + 'T00:00:00Z').toLocaleDateString('en-IN', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
 
@@ -34,6 +34,7 @@ const PaytmCrossCheck = () => {
   const [linkPick, setLinkPick] = useState({});
   const [showChecked, setShowChecked] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  const [keys, setKeys] = useState({ mid: '', key: '' });
   const fileRef = useRef(null);
 
   const load = useCallback(async () => {
@@ -77,6 +78,26 @@ const PaytmCrossCheck = () => {
       await load();
     } catch (e) { setErr(e.response?.data?.message || 'Could not read the report'); }
     finally { setBusy(''); if (fileRef.current) fileRef.current.value = ''; }
+  };
+
+  const connect = async () => {
+    if (!keys.mid.trim() || !keys.key.trim()) { alert('Paste both the MID and the Merchant Key.'); return; }
+    setBusy('keys'); setMsg(''); setErr('');
+    try {
+      await axios.post(`${API}/keys`, { mid: keys.mid.trim(), key: keys.key.trim() });
+      setKeys({ mid: '', key: '' });
+      setMsg('Paytm connected. Payments will now come in by themselves every 30 minutes. The first pull is running now.');
+      await load();
+    } catch (e) { setErr(e.response?.data?.message || 'Could not connect Paytm'); }
+    finally { setBusy(''); }
+  };
+
+  const disconnect = async () => {
+    if (!window.confirm('Disconnect Paytm? Payments already saved stay. Automatic pulls stop until you connect again.')) return;
+    setBusy('keys');
+    try { await axios.delete(`${API}/keys`); await load(); }
+    catch (e) { alert(e.response?.data?.message || 'Could not disconnect'); }
+    finally { setBusy(''); }
   };
 
   const markChecked = async (f, undo) => {
@@ -167,7 +188,7 @@ const PaytmCrossCheck = () => {
               {status.lastSyncOk === false ? `Paytm pull failed: ${status.lastError}` : `Connected to Paytm. Pulls every 30 minutes${status.lastSyncAt ? `, last at ${when(status.lastSyncAt)}` : ''}.`}
             </span>
           ) : (
-            <span className="text-slate-700">Paytm keys are not on the server yet. Until then, upload the <b>Payments report</b> from the Paytm dashboard (CSV or Excel).</span>
+            <span className="text-slate-700">Paytm is not connected yet. Connect it below, or upload the <b>Payments report</b> from the Paytm app or dashboard (CSV or Excel).</span>
           )}
           {status && <span className="block text-xs text-slate-500">{status.payments} Paytm payment(s) saved{status.latestPayment ? `, latest ${when(status.latestPayment)}` : ''}.</span>}
         </div>
@@ -183,6 +204,21 @@ const PaytmCrossCheck = () => {
           </button>
         </div>
       </div>
+
+      {status && !status.configured && (
+        <div className="border border-[#BFA37E] bg-amber-50/50 p-3 space-y-2">
+          <div className="font-bold text-[#1A2B48] text-sm">Connect Paytm (one time)</div>
+          <p className="text-xs text-slate-600">On the Paytm business dashboard, open <b>Developer Settings → API Keys → Production</b>, copy the two codes, and paste them here. They are checked with Paytm and stored encrypted. Staff never see them.</p>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input value={keys.mid} onChange={e => setKeys({ ...keys, mid: e.target.value })} placeholder="MID (Merchant ID)" autoComplete="off" className="border border-slate-300 bg-white text-sm px-2 py-2 flex-1 min-w-0" />
+            <input value={keys.key} onChange={e => setKeys({ ...keys, key: e.target.value })} placeholder="Merchant Key" type="password" autoComplete="new-password" className="border border-slate-300 bg-white text-sm px-2 py-2 flex-1 min-w-0" />
+            <button onClick={connect} disabled={busy === 'keys'} className="px-4 py-2 text-xs font-bold uppercase bg-[#1A2B48] text-white disabled:opacity-40">{busy === 'keys' ? 'Checking with Paytm…' : 'Connect'}</button>
+          </div>
+        </div>
+      )}
+      {status?.configured && status.keysIn === 'admin' && (
+        <p className="text-xs text-slate-500">Paytm account {status.mid} connected from this screen. <button onClick={disconnect} className="underline">Disconnect</button></p>
+      )}
 
       {msg && <div className="p-3 bg-emerald-50 text-emerald-800 text-sm">{msg}</div>}
       {err && <div className="p-3 bg-rose-50 text-rose-700 text-sm">{err}</div>}

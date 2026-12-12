@@ -14,9 +14,40 @@ const axios = require('axios');
 const PaytmPayment = require('../models/PaytmPayment');
 const { PaytmState } = require('../models/PaytmCheck');
 
-const MID = () => (process.env.PAYTM_MID || '').trim();
-const KEY = () => (process.env.PAYTM_MERCHANT_KEY || '').trim();
+const { encrypt, decrypt } = require('./crypto');
+
+// Keys come from backend/.env (PAYTM_MID, PAYTM_MERCHANT_KEY) or, if not there,
+// from the "Connect Paytm" box in the admin (saved encrypted in the database).
+let saved = { mid: '', key: '' };
+const MID = () => (process.env.PAYTM_MID || '').trim() || saved.mid;
+const KEY = () => (process.env.PAYTM_MERCHANT_KEY || '').trim() || saved.key;
 const isConfigured = () => !!(MID() && KEY());
+const keysFromEnv = () => !!((process.env.PAYTM_MID || '').trim() && (process.env.PAYTM_MERCHANT_KEY || '').trim());
+const loadSavedKeys = async () => {
+    const c = await PaytmState.findOne({ key: 'creds' }).lean();
+    saved = c && c.mid && c.keyEnc ? { mid: c.mid, key: decrypt(c.keyEnc) || '' } : { mid: '', key: '' };
+    return saved;
+};
+const maskedMid = () => { const m = MID(); return m ? `${m.slice(0, 4)}…${m.slice(-4)}` : ''; };
+const validKeyShape = (mid, key) => /^[A-Za-z0-9]{6,40}$/.test(mid) && Buffer.byteLength(key) === 16;
+
+// Check the keys with Paytm (one small Order List call) before saving them
+const saveKeys = async (mid, key, by) => {
+    mid = String(mid || '').trim(); key = String(key || '').trim();
+    if (!validKeyShape(mid, key)) throw new Error('That does not look right. The MID is letters and numbers (about 20), and the Merchant Key is exactly 16 characters.');
+    const prev = saved;
+    saved = { mid, key };
+    try {
+        const now = new Date();
+        await fetchOrders(new Date(now - 86400000), now, { maxPages: 1 });
+    } catch (e) {
+        saved = prev;
+        throw new Error(`Paytm did not accept these keys (${e.response ? `Paytm returned ${e.response.status}` : e.message}). Check that you copied the Production MID and Merchant Key.`);
+    }
+    await PaytmState.updateOne({ key: 'creds' }, { $set: { mid, keyEnc: encrypt(key), by: by || '', at: new Date() } }, { upsert: true });
+    return { mid: maskedMid() };
+};
+const removeKeys = async () => { await PaytmState.deleteOne({ key: 'creds' }); saved = { mid: '', key: '' }; };
 const BASE = () => (process.env.PAYTM_ENV || '').toUpperCase() === 'STAGING'
     ? 'https://securestage.paytmpayments.com'
     : 'https://secure.paytmpayments.com';
@@ -112,10 +143,10 @@ const saveRows = async (rows, source) => {
 };
 
 // ---- 1. Order List API ----
-const fetchOrders = async (from, to) => {
+const fetchOrders = async (from, to, { maxPages = 100 } = {}) => {
     const all = [];
     const pageSize = 100;
-    for (let page = 1; page <= 100; page++) {
+    for (let page = 1; page <= maxPages; page++) {
         const body = {
             mid: MID(),
             fromDate: istIso(from),
@@ -154,6 +185,7 @@ const fromApiOrder = (o) => ({
 });
 
 const syncFromApi = async ({ from, to } = {}) => {
+    if (!isConfigured()) await loadSavedKeys();
     if (!isConfigured()) throw new Error('Paytm keys are not set on the server yet (PAYTM_MID and PAYTM_MERCHANT_KEY).');
     const end = to ? new Date(to) : new Date();
     const start = from ? new Date(from) : new Date(end.getTime() - 2 * 86400000);
@@ -171,8 +203,9 @@ const syncFromApi = async ({ from, to } = {}) => {
 };
 
 const startPaytmSync = (app) => {
-    if (!isConfigured()) { console.log('Paytm sync: keys not set, skipping'); return; }
     const run = async () => {
+        try { await loadSavedKeys(); } catch (e) { /* database not ready yet */ }
+        if (!isConfigured()) return;
         try {
             const r = await syncFromApi();
             if (r.added) {
@@ -182,7 +215,7 @@ const startPaytmSync = (app) => {
             }
         } catch (e) { console.error('Paytm sync failed:', e.message); }
     };
-    setTimeout(run, 60 * 1000);
+    setTimeout(run, 20 * 1000);
     setInterval(run, 30 * 60 * 1000);
 };
 
@@ -315,6 +348,6 @@ const rowsFromReport = async (buffer, filename) => {
 };
 
 module.exports = {
-    isConfigured, syncFromApi, startPaytmSync, fromWebhook, rowsFromReport, saveRows,
+    isConfigured, keysFromEnv, loadSavedKeys, saveKeys, removeKeys, maskedMid, syncFromApi, startPaytmSync, fromWebhook, rowsFromReport, saveRows,
     parseDate, parseCsv, mapColumns, generateSignature, verifySignature, paramsString, istIso
 };
