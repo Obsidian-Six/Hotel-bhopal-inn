@@ -14,7 +14,31 @@ const axios = require('axios');
 const PaytmPayment = require('../models/PaytmPayment');
 const { PaytmState } = require('../models/PaytmCheck');
 
-const { encrypt, decrypt } = require('./crypto');
+// The Merchant Key is stored encrypted with a key derived from the server's own
+// secret (PAYTM_SECRET, else JWT_SECRET), never the code's built-in default.
+const secretKey = () => {
+    const base = process.env.PAYTM_SECRET || process.env.JWT_SECRET || '';
+    if (base.length < 16) return null;
+    return crypto.createHash('sha256').update(`paytm-merchant-key|${base}`).digest();
+};
+const encrypt = (text) => {
+    const k = secretKey();
+    if (!k) throw new Error('The server has no JWT_SECRET set, so the Paytm key cannot be stored safely.');
+    const iv = crypto.randomBytes(12);
+    const c = crypto.createCipheriv('aes-256-gcm', k, iv);
+    const enc = Buffer.concat([c.update(String(text), 'utf8'), c.final()]);
+    return `g1:${iv.toString('hex')}:${c.getAuthTag().toString('hex')}:${enc.toString('hex')}`;
+};
+const decrypt = (text) => {
+    try {
+        const k = secretKey();
+        const [v, iv, tag, enc] = String(text || '').split(':');
+        if (!k || v !== 'g1') return '';
+        const d = crypto.createDecipheriv('aes-256-gcm', k, Buffer.from(iv, 'hex'));
+        d.setAuthTag(Buffer.from(tag, 'hex'));
+        return Buffer.concat([d.update(Buffer.from(enc, 'hex')), d.final()]).toString('utf8');
+    } catch (e) { return ''; }
+};
 
 // Keys come from backend/.env (PAYTM_MID, PAYTM_MERCHANT_KEY) or, if not there,
 // from the "Connect Paytm" box in the admin (saved encrypted in the database).
@@ -35,6 +59,7 @@ const validKeyShape = (mid, key) => /^[A-Za-z0-9]{6,40}$/.test(mid) && Buffer.by
 const saveKeys = async (mid, key, by) => {
     mid = String(mid || '').trim(); key = String(key || '').trim();
     if (!validKeyShape(mid, key)) throw new Error('That does not look right. The MID is letters and numbers (about 20), and the Merchant Key is exactly 16 characters.');
+    const keyEnc = encrypt(key);
     const prev = saved;
     saved = { mid, key };
     try {
@@ -44,7 +69,7 @@ const saveKeys = async (mid, key, by) => {
         saved = prev;
         throw new Error(`Paytm did not accept these keys (${e.response ? `Paytm returned ${e.response.status}` : e.message}). Check that you copied the Production MID and Merchant Key.`);
     }
-    await PaytmState.updateOne({ key: 'creds' }, { $set: { mid, keyEnc: encrypt(key), by: by || '', at: new Date() } }, { upsert: true });
+    await PaytmState.updateOne({ key: 'creds' }, { $set: { mid, keyEnc, by: by || '', at: new Date() } }, { upsert: true });
     return { mid: maskedMid() };
 };
 const removeKeys = async () => { await PaytmState.deleteOne({ key: 'creds' }); saved = { mid: '', key: '' }; };
