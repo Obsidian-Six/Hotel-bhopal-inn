@@ -14,7 +14,7 @@ const PaytmPaymentSchema = new mongoose.Schema({
     rrn: { type: String, default: '' },          // UPI / bank reference
     payerName: { type: String, default: '' },    // only when Paytm gives it (reports sometimes do)
     payerVpa: { type: String, default: '' },
-    source: { type: String, enum: ['api', 'webhook', 'report'], default: 'api' },
+    source: { type: String, enum: ['api', 'webhook', 'report', 'email'], default: 'api' },
     // Set by the owner when they link this payment to a CRM entry by hand
     manualLink: {
         ref: { type: String, default: '' },      // CRM entry key, e.g. "bp:<paymentId>"

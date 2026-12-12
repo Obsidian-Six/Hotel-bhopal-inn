@@ -1,0 +1,45 @@
+// Paytm report emails in the hotel inbox: Paytm can email the Payments /
+// Settlement report every day. When the hotel inbox is linked (Booking Email),
+// the mail sync hands Paytm emails here and their CSV/Excel attachments are
+// imported into the Paytm Cross-Check, the same as an upload.
+//
+// Only emails that really come from Paytm are used: the sender must be a Paytm
+// domain AND Gmail must report that the sender passed DMARC, so a forged
+// "report" can't add fake payments.
+const PaytmMail = require('../models/PaytmMail');
+const paytm = require('./paytm');
+
+const PAYTM_DOMAIN = /@([a-z0-9-]+\.)*(paytm\.com|paytmpayments\.com|paytmbank\.com|paytm\.in|paytmmail\.com)$/i;
+const isPaytmSender = (addr) => PAYTM_DOMAIN.test(String(addr || '').trim());
+
+const authenticated = (parsed) => {
+    const h = parsed.headers && parsed.headers.get('authentication-results');
+    const text = Array.isArray(h) ? h.join(' ') : String(h || '');
+    const m = text.match(/dmarc=pass[^;]*header\.from=([^\s;]+)/i);
+    return !!(m && /paytm/i.test(m[1]));
+};
+
+// parsed: mailparser result. Returns { read, added, note }
+const importPaytmEmail = async (messageId, parsed) => {
+    if (await PaytmMail.exists({ messageId })) return { skipped: true };
+    const fromAddr = parsed.from?.value?.[0]?.address || '';
+    const rec = { messageId, from: fromAddr, subject: String(parsed.subject || '').slice(0, 200), date: parsed.date || new Date(), files: [], read: 0, added: 0, note: '' };
+    if (!isPaytmSender(fromAddr) || !authenticated(parsed)) {
+        rec.note = 'Not verified as sent by Paytm, ignored';
+    } else {
+        const files = (parsed.attachments || []).filter(a => /\.(csv|xlsx)$/i.test(a.filename || ''));
+        rec.files = (parsed.attachments || []).map(a => a.filename || '').filter(Boolean).slice(0, 10);
+        if (!files.length) rec.note = (parsed.attachments || []).length ? 'Attachment is not CSV/Excel (zip or password protected files cannot be read)' : 'No report attached';
+        for (const f of files) {
+            try {
+                const { rows } = await paytm.rowsFromReport(f.content, f.filename);
+                rec.read += rows.length;
+                rec.added += await paytm.saveRows(rows, 'email');
+            } catch (e) { rec.note = `${f.filename}: ${e.message}`.slice(0, 300); }
+        }
+    }
+    await PaytmMail.create(rec);
+    return rec;
+};
+
+module.exports = { isPaytmSender, importPaytmEmail, authenticated };

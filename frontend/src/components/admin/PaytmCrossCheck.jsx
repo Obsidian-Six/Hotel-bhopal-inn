@@ -191,6 +191,9 @@ const PaytmCrossCheck = () => {
             <span className="text-slate-700">Paytm is not connected yet. Connect it below, or upload the <b>Payments report</b> from the Paytm app or dashboard (CSV or Excel).</span>
           )}
           {status && <span className="block text-xs text-slate-500">{status.payments} Paytm payment(s) saved{status.latestPayment ? `, latest ${when(status.latestPayment)}` : ''}.</span>}
+          {status && (status.inbox
+            ? <span className="block text-xs text-slate-500">Paytm report emails sent to <b>{status.inbox}</b> are imported by themselves.{status.lastEmail ? ` Last one ${when(status.lastEmail.at)}: ${status.lastEmail.added} new payment(s)${status.lastEmail.note ? ` (${status.lastEmail.note})` : ''}.` : ' None received yet.'}</span>
+            : <span className="block text-xs text-slate-500">Link the hotel inbox under Booking Email to import Paytm's daily report emails by themselves.</span>)}
         </div>
         <div className="flex gap-2">
           {status?.configured && (
