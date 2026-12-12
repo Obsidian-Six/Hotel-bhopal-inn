@@ -45,4 +45,38 @@ const importPaytmEmail = async (messageId, parsed) => {
     return rec;
 };
 
-module.exports = { isPaytmSender, importPaytmEmail, authenticated };
+// Look back through the inbox for Paytm emails (e.g. ones that arrived before
+// this feature, or that the regular sync already passed). Returns a summary.
+const scanInbox = async ({ days = 7 } = {}) => {
+    const { ImapFlow } = require('imapflow');
+    const { simpleParser } = require('mailparser');
+    const MailLink = require('../models/MailLink');
+    const { decrypt } = require('./crypto');
+    const link = await MailLink.findOne();
+    if (!link || !link.enabled || !link.email || !link.appPassword) throw new Error('The hotel inbox is not linked (Booking Email).');
+    const client = new ImapFlow({ host: 'imap.gmail.com', port: 993, secure: true, auth: { user: link.email, pass: decrypt(link.appPassword) }, logger: false, socketTimeout: 60000 });
+    const out = { found: 0, imported: 0, added: 0, notes: [] };
+    await client.connect();
+    try {
+        const lock = await client.getMailboxLock('[Gmail]/All Mail').catch(() => client.getMailboxLock('INBOX'));
+        try {
+            const since = new Date(Date.now() - Math.min(Math.max(days, 1), 31) * 86400000);
+            const uids = (await client.search({ since, from: 'paytm' }, { uid: true })) || [];
+            for (const uid of uids.slice(-200)) {
+                const msg = await client.fetchOne(String(uid), { source: true, envelope: true }, { uid: true });
+                if (!msg) continue;
+                const fromAddr = (msg.envelope.from || [])[0]?.address || '';
+                if (!isPaytmSender(fromAddr)) continue;
+                out.found++;
+                const mid = msg.envelope.messageId || `uid-${link.uidValidity}-${uid}`;
+                const r = await importPaytmEmail(mid, await simpleParser(msg.source));
+                if (r.skipped) continue;
+                out.imported++; out.added += r.added || 0;
+                if (r.note) out.notes.push(`${r.subject}: ${r.note}`);
+            }
+        } finally { lock.release(); }
+    } finally { try { await client.logout(); } catch (e) { /* ignore */ } }
+    return out;
+};
+
+module.exports = { isPaytmSender, importPaytmEmail, authenticated, scanInbox };

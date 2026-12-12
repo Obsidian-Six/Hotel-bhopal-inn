@@ -94,6 +94,15 @@ router.post('/upload', protect, superAdmin, upload.single('file'), async (req, r
     } catch (e) { res.status(400).json({ message: e.message }); }
 });
 
+// Look back through the hotel inbox for Paytm report emails
+router.post('/scan-inbox', protect, superAdmin, async (req, res) => {
+    try {
+        const r = await require('../utils/paytmMail').scanInbox({ days: Number(req.body?.days) || 7 });
+        if (r.added) notify(req, { added: r.added });
+        res.json(r);
+    } catch (e) { res.status(400).json({ message: e.message }); }
+});
+
 router.get('/reconcile', protect, superAdmin, async (req, res) => {
     try {
         const today = istDay(new Date());

@@ -3,7 +3,7 @@ const BLOCK = [
     [/^\/api\/auth\/change-password/, 'Password change is turned off in the demo.'],
     [/^\/api\/mail\/(link|sync-now)/, 'In the demo, the booking email is not linked. Sample OTA emails are already loaded: try "Import bookings & reviews now".'],
     [/^\/api\/bookings\/phonepe/, 'Online payment is turned off in the demo.'],
-    [/^\/api\/paytm\/(sync|webhook|keys)/, 'Paytm is not connected in the demo.'],
+    [/^\/api\/paytm\/(sync|webhook|keys|scan-inbox)/, 'Paytm is not connected in the demo.'],
     [/^\/api\/(hero-images|event-gallery|testimonials|reels|posts|offers|newsletter|banquet)\b/, 'Website content editing is turned off in the demo.']
 ];
 
