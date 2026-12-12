@@ -91,6 +91,33 @@ The backend will be available at `http://localhost:8000`.
 
 ---
 
+## 💳 Paytm Cross-Check (Super Admin)
+
+Super Admin → **Paytm Cross-Check** compares what the hotel's Paytm account actually received with the UPI / Card payments staff recorded on bookings and in Finance, and lists red flags to check by hand:
+
+- **Recorded as UPI/Card but Paytm has no payment** (fake screenshot, wrong mode, money not received)
+- **Paytm received money, nothing recorded in the CRM**
+- **Amount differs** (recorded amount is not what Paytm received)
+- **Refunds / chargebacks** sent from Paytm
+- **Matched on amount only** (same amount, same day, far apart in time): confirm
+
+Matching uses amount and time, not names: Paytm does not return the payer's name and a UPI payer is often not the guest.
+
+Paytm data comes in three ways:
+1. **Upload** the Payments report (CSV or Excel) from the Paytm dashboard. Works with no setup.
+2. **Automatic pull** every 30 minutes (Paytm Order List API). Easiest: paste the Production MID and Merchant Key into the **Connect Paytm** box on the screen (checked with Paytm, key stored encrypted). Or add them to `backend/.env` and restart:
+   ```env
+   PAYTM_MID=your_live_merchant_id
+   PAYTM_MERCHANT_KEY=your_live_merchant_key
+   # optional
+   PAYTM_ENV=PRODUCTION        # or STAGING
+   PAYTM_MODES=UPI,Card        # CRM payment modes that should appear in Paytm
+   PAYTM_SYNC=off              # stop the automatic pull
+   ```
+3. **Webhook**: ask Paytm to send payment notifications to `https://api.hotelbhopalinn.com/api/paytm/webhook` (checked with the merchant key).
+
+---
+
 ## 📄 License
 This project is for internal hotel management use. All rights reserved.
 
