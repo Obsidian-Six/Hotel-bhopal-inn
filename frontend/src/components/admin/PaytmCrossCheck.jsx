@@ -100,6 +100,16 @@ const PaytmCrossCheck = () => {
     finally { setBusy(''); }
   };
 
+  const scanInbox = async () => {
+    setBusy('scan'); setMsg(''); setErr('');
+    try {
+      const r = await axios.post(`${API}/scan-inbox`, { days: 7 });
+      setMsg(`Checked the hotel inbox (last 7 days): ${r.data.found} Paytm email(s), ${r.data.added} new payment(s).${r.data.notes?.length ? ' ' + r.data.notes.join(' · ') : ''}`);
+      await load();
+    } catch (e) { setErr(e.response?.data?.message || 'Could not check the inbox'); }
+    finally { setBusy(''); }
+  };
+
   const markChecked = async (f, undo) => {
     const note = (notes[f.key] || '').trim();
     if (!undo && !note) { alert('Write a short note on what you checked, e.g. "Guest paid cash instead, entry corrected".'); return; }
@@ -199,6 +209,11 @@ const PaytmCrossCheck = () => {
           {status?.configured && (
             <button onClick={pullNow} disabled={!!busy} className="px-3 py-2 text-xs font-bold uppercase bg-[#1A2B48] text-white disabled:opacity-40 flex items-center gap-1">
               <RefreshCw size={14} className={busy === 'sync' ? 'animate-spin' : ''} />Pull from Paytm now
+            </button>
+          )}
+          {status?.inbox && (
+            <button onClick={scanInbox} disabled={!!busy} className="px-3 py-2 text-xs font-bold uppercase border border-[#1A2B48] text-[#1A2B48] bg-white disabled:opacity-40 flex items-center gap-1">
+              <RefreshCw size={14} className={busy === 'scan' ? 'animate-spin' : ''} />{busy === 'scan' ? 'Checking inbox…' : 'Check inbox now'}
             </button>
           )}
           <input ref={fileRef} type="file" accept=".csv,.xlsx" className="hidden" onChange={e => uploadReport(e.target.files?.[0])} />
