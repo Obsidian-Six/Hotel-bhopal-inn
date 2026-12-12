@@ -114,7 +114,8 @@ Paytm data comes in three ways:
    PAYTM_MODES=UPI,Card        # CRM payment modes that should appear in Paytm
    PAYTM_SYNC=off              # stop the automatic pull
    ```
-3. **Webhook**: ask Paytm to send payment notifications to `https://api.hotelbhopalinn.com/api/paytm/webhook` (checked with the merchant key).
+3. **Daily report email** (no keys needed): in the Paytm dashboard, schedule the Payments / Settlement report to be emailed to the hotel inbox that is linked under Booking Email. The mail sync imports CSV/Excel attachments from verified Paytm senders (Paytm domain + DMARC pass) every few minutes.
+4. **Webhook**: ask Paytm to send payment notifications to `https://api.hotelbhopalinn.com/api/paytm/webhook` (checked with the merchant key).
 
 ---
 

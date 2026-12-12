@@ -4,6 +4,8 @@ const multer = require('multer');
 const router = express.Router();
 const PaytmPayment = require('../models/PaytmPayment');
 const { PaytmCheck, PaytmState } = require('../models/PaytmCheck');
+const PaytmMail = require('../models/PaytmMail');
+const MailLink = require('../models/MailLink');
 const { protect, superAdmin } = require('../middleware/auth');
 const paytm = require('../utils/paytm');
 const { reconcile, istDay } = require('../utils/paytmReconcile');
@@ -33,10 +35,12 @@ router.post('/webhook', express.urlencoded({ extended: false }), async (req, res
 router.get('/status', protect, superAdmin, async (req, res) => {
     try {
         await paytm.loadSavedKeys();
-        const [state, count, latest] = await Promise.all([
+        const [state, count, latest, lastMail, link] = await Promise.all([
             PaytmState.findOne({ key: 'sync' }).lean(),
             PaytmPayment.countDocuments(),
-            PaytmPayment.findOne().sort({ paidAt: -1 }).select('paidAt').lean()
+            PaytmPayment.findOne().sort({ paidAt: -1 }).select('paidAt').lean(),
+            PaytmMail.findOne().sort({ createdAt: -1 }).lean(),
+            MailLink.findOne().select('email enabled').lean()
         ]);
         res.json({
             configured: paytm.isConfigured(),
@@ -46,7 +50,9 @@ router.get('/status', protect, superAdmin, async (req, res) => {
             lastSyncOk: state?.lastSyncOk ?? null,
             lastError: state?.lastError || '',
             payments: count,
-            latestPayment: latest?.paidAt || null
+            latestPayment: latest?.paidAt || null,
+            inbox: link && link.enabled ? link.email : '',
+            lastEmail: lastMail ? { at: lastMail.date, subject: lastMail.subject, read: lastMail.read, added: lastMail.added, note: lastMail.note } : null
         });
     } catch (e) { res.status(500).json({ message: e.message }); }
 });

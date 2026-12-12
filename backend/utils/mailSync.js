@@ -6,6 +6,8 @@ const MailLink = require('../models/MailLink');
 const OtaEmail = require('../models/OtaEmail');
 const { decrypt } = require('./crypto');
 const { kindFromSubject } = require('./otaParsers');
+const { isPaytmSender, importPaytmEmail } = require('./paytmMail');
+const PaytmMail = require('../models/PaytmMail');
 
 const PLATFORMS = [
     ['MakeMyTrip', /makemytrip|goibibo|go-mmt|ingoibibo|mmt\.com/i],
@@ -39,7 +41,7 @@ const syncNow = async ({ io, full = false } = {}) => {
         auth: { user: link.email, pass: decrypt(link.appPassword) },
         logger: false, socketTimeout: 60000
     });
-    const out = { scanned: 0, saved: 0 };
+    const out = { scanned: 0, saved: 0, paytm: 0 };
     link.lastCheckAt = new Date();
     try {
         await client.connect();
@@ -58,6 +60,7 @@ const syncNow = async ({ io, full = false } = {}) => {
             }
             // Look at headers first, then download only OTA emails we don't have yet (newest first)
             const wanted = [];
+            const paytmWanted = []; // Paytm report emails (see utils/paytmMail.js)
             let maxUid = link.lastSeenUid;
             for (let i = 0; i < range.length; i += 200) {
                 const chunk = range.slice(i, i + 200);
@@ -67,6 +70,7 @@ const syncNow = async ({ io, full = false } = {}) => {
                     if (m.uid > maxUid) maxUid = m.uid;
                     const fromAddr = (m.envelope.from || []).map(a => a.address || '').join(',');
                     const fromName = (m.envelope.from || []).map(a => a.name || '').join(',');
+                    if (isPaytmSender(fromAddr)) { paytmWanted.push({ uid: m.uid, mid: m.envelope.messageId || `uid-${link.uidValidity}-${m.uid}` }); continue; }
                     if (!platformOf(fromAddr + ' ' + fromName) || MARKETING.test(fromAddr)) continue;
                     batch.push({ uid: m.uid, mid: m.envelope.messageId || `uid-${link.uidValidity}-${m.uid}` });
                 }
@@ -89,6 +93,13 @@ const syncNow = async ({ io, full = false } = {}) => {
                     subject: p.subject || '', date: p.date || new Date(), text, html: String(p.html || '').slice(0, 120000)
                 });
                 out.saved++;
+            }
+            for (const { uid, mid } of paytmWanted) {
+                if (await PaytmMail.exists({ messageId: mid })) continue;
+                const msg = await client.fetchOne(String(uid), { source: true }, { uid: true });
+                if (!msg) continue;
+                const r = await importPaytmEmail(mid, await simpleParser(msg.source));
+                if (r && r.added) { out.paytm += r.added; if (io) io.emit('paytm_updated', { added: r.added }); }
             }
             link.lastSeenUid = maxUid;
             link.backfillDone = true;
