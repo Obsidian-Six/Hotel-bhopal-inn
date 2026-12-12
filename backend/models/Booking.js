@@ -66,7 +66,16 @@ const BookingSchema = new mongoose.Schema({
             note: { type: String, default: '' },
             timestamp: { type: Date, default: Date.now }
         }],
-        paymentMode: { type: String, default: 'Pending' }
+        paymentMode: { type: String, default: 'Pending' },
+        // Website PhonePe orders: the amount is fixed by the server when the order starts,
+        // and only credited once PhonePe confirms that exact order was paid in full.
+        phonepeOrders: [{
+            merchantOrderId: { type: String, default: '' },
+            amount: { type: Number, default: 0 }, // rupees
+            state: { type: String, default: 'PENDING' }, // PENDING | COMPLETED | FAILED
+            credited: { type: Boolean, default: false },
+            createdAt: { type: Date, default: Date.now }
+        }]
     },
     source: {
         type: String,
@@ -155,7 +164,9 @@ const BookingSchema = new mongoose.Schema({
         rateDiff: { type: Number, default: 0 },
         by: String,
         at: { type: Date, default: Date.now }
-    }]
+    }],
+    // Set when the "New Booking Alert" email was sent, so it goes out only once.
+    adminNotifiedAt: { type: Date, default: null }
 }, { timestamps: true });
 
 module.exports = mongoose.model('Booking', BookingSchema);

@@ -31,17 +31,22 @@ const transporter = nodemailer.createTransport({
 const { StandardCheckoutClient, Env, StandardCheckoutPayRequest } = require('@phonepe-pg/pg-sdk-node');
 
 // PhonePe Credentials
-const clientId = process.env.PHONEPE_CLIENT_ID || "M22SGYECP7TW5_2605211959";
-const clientSecret = process.env.PHONEPE_CLIENT_SECRET || "NDNlNGIyNmMtOTExMy00NWQ4LThhMDEtZDg4MzU5YWMzN2U3";
-const clientVersion = 1;
+// Only from .env (no built-in fallback keys). Without them, online payment is switched off.
+const clientId = process.env.PHONEPE_CLIENT_ID;
+const clientSecret = process.env.PHONEPE_CLIENT_SECRET;
+const clientVersion = Number(process.env.PHONEPE_CLIENT_VERSION) || 1;
 const env = process.env.PHONEPE_ENV === 'PRODUCTION' ? Env.PRODUCTION : Env.SANDBOX;
 
-let phonepeClient;
-try {
-    phonepeClient = StandardCheckoutClient.getInstance(clientId, clientSecret, clientVersion, env);
-    console.log(`PhonePe SDK client initialized successfully in ${env} mode`);
-} catch (sdkError) {
-    console.error("Error initializing PhonePe SDK client:", sdkError);
+let phonepeClient = null;
+if (clientId && clientSecret) {
+    try {
+        phonepeClient = StandardCheckoutClient.getInstance(clientId, clientSecret, clientVersion, env);
+        console.log(`PhonePe SDK client initialized successfully in ${process.env.PHONEPE_ENV === 'PRODUCTION' ? 'PRODUCTION' : 'SANDBOX'} mode`);
+    } catch (sdkError) {
+        console.error("Error initializing PhonePe SDK client:", sdkError);
+    }
+} else {
+    console.log('PhonePe not configured (PHONEPE_CLIENT_ID / PHONEPE_CLIENT_SECRET missing): online payment disabled');
 }
 
 // GET: Today's Summary Stats for Front Desk
@@ -151,14 +156,32 @@ router.get('/front-desk/ops-inventory', staffOrIntegration, async (req, res) => 
 router.post('/', async (req, res) => {
     try {
         const { user, guestDetails, roomCategory, checkInDate, checkOutDate, financials, source } = req.body;
-        
+
+        // Public route: nobody can mark their own booking as paid. Money is only
+        // recorded by staff, or by a PhonePe payment the server has verified.
+        const f = financials || {};
+        const totalAmount = Math.max(0, Number(f.totalAmount) || 0);
+        const safeFinancials = {
+            roomTariff: Number(f.roomTariff) || 0,
+            extraCharges: Array.isArray(f.extraCharges) ? f.extraCharges.map(c => ({
+                description: String(c?.description || ''),
+                amount: Number(c?.amount) || 0,
+                source: String(c?.source || 'Booking')
+            })) : [],
+            totalAmount,
+            amountPaid: 0,
+            balance: totalAmount,
+            paymentHistory: [],
+            paymentMode: f.paymentMode === 'Pay at Hotel' ? 'Pay at Hotel' : 'Pending'
+        };
+
         const booking = new Booking({
             user,
             guestDetails,
             roomCategory,
             checkInDate,
             checkOutDate,
-            financials,
+            financials: safeFinancials,
             source: source || 'Website',
             status: 'Confirmed'
         });
@@ -1415,27 +1438,33 @@ router.get('/my-bookings', protect, async (req, res) => {
 });
 
 // PHONEPE SDK: Create Payment Link
+// The amount is always the booking's balance, worked out on the server. Whatever amount
+// the browser sends is ignored, so a guest cannot start a ₹1 payment for a ₹5,000 stay.
 router.post('/phonepe-pay', async (req, res) => {
     try {
-        const { bookingId, amount } = req.body;
+        const { bookingId } = req.body;
+        if (!mongoose.Types.ObjectId.isValid(String(bookingId || ''))) {
+            return res.status(400).json({ message: "Invalid booking" });
+        }
+        if (!phonepeClient) {
+            return res.status(503).json({ success: false, message: "Online payment is not available right now. Please pay at the hotel." });
+        }
         const booking = await Booking.findById(bookingId);
         if (!booking) {
             return res.status(404).json({ message: "Booking not found" });
+        }
+        if (booking.status === 'Cancelled') {
+            return res.status(400).json({ message: "This booking is cancelled" });
+        }
+
+        const amount = Math.round((Number(booking.financials.balance) || 0) * 100) / 100;
+        if (amount <= 0) {
+            return res.status(400).json({ message: "Nothing to pay on this booking" });
         }
 
         const merchantOrderId = `OMO_${bookingId}_${Date.now()}`;
         const amountInPaise = Math.round(amount * 100);
         const redirectUrl = `${process.env.BACKEND_URL || 'http://localhost:8000'}/api/bookings/phonepe-redirect?bookingId=${bookingId}&merchantOrderId=${merchantOrderId}`;
-
-        if (!phonepeClient) {
-            console.log("No PhonePe SDK client initialized. Simulating success redirect URL...");
-            booking.financials.paymentMode = 'Online (PhonePe - Simulated)';
-            await booking.save();
-            return res.json({
-                success: true,
-                redirectUrl: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/my-bookings?paymentStatus=success`
-            });
-        }
 
         const request = StandardCheckoutPayRequest.builder()
             .merchantOrderId(merchantOrderId)
@@ -1448,7 +1477,7 @@ router.post('/phonepe-pay', async (req, res) => {
         const response = await phonepeClient.pay(request);
 
         if (response && response.redirectUrl) {
-            // Save the merchantOrderId in booking financials
+            booking.financials.phonepeOrders.push({ merchantOrderId, amount, state: 'PENDING' });
             booking.financials.paymentMode = 'Online (PhonePe - Pending)';
             await booking.save();
 
@@ -1467,108 +1496,168 @@ router.post('/phonepe-pay', async (req, res) => {
         console.error("PhonePe Pay SDK Error:", err.message);
         res.status(500).json({
             success: false,
-            message: err.message || "Failed to initiate payment with PhonePe SDK"
+            message: "Failed to start the PhonePe payment"
         });
     }
 });
 
 // PHONEPE SDK: Verify and Redirect
+// Credits the booking only when PhonePe itself says this booking's own order is COMPLETED
+// for the full amount fixed at the start. Each order is credited once, even if the page
+// is opened again.
 const handlePhonePeRedirect = async (req, res) => {
+    const front = process.env.FRONTEND_URL || 'http://localhost:5173';
     try {
-        const { bookingId, merchantOrderId } = req.query;
+        const bookingId = String(req.query.bookingId || '');
+        const merchantOrderId = String(req.query.merchantOrderId || '');
 
+        if (!mongoose.Types.ObjectId.isValid(bookingId)) {
+            return res.redirect(`${front}/my-bookings?payment=notfound`);
+        }
         const booking = await Booking.findById(bookingId);
         if (!booking) {
-            return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5173'}/my-bookings?payment=notfound`);
+            return res.redirect(`${front}/my-bookings?payment=notfound`);
         }
 
-        let isCompleted = false;
+        const order = (booking.financials.phonepeOrders || []).find(o => o.merchantOrderId === merchantOrderId);
+        if (!order || !phonepeClient) {
+            return res.redirect(`${front}/my-bookings?paymentStatus=failed`);
+        }
+        if (order.credited) {
+            return res.redirect(`${front}/my-bookings?paymentStatus=success`);
+        }
 
-        if (!phonepeClient) {
-            console.log("Simulating PhonePe verification: Success");
-            isCompleted = true;
-        } else if (merchantOrderId) {
-            const response = await phonepeClient.getOrderStatus(merchantOrderId);
-            const state = response.state; 
-            console.log(`PhonePe order status response state: ${state}`);
-            if (state === 'COMPLETED') {
-                isCompleted = true;
+        const response = await phonepeClient.getOrderStatus(merchantOrderId);
+        const state = response && response.state;
+        const paidPaise = Number(response && response.amount) || 0;
+        const expectedPaise = Math.round(order.amount * 100);
+        console.log(`PhonePe order ${merchantOrderId} state: ${state}, amount: ${paidPaise} paise (expected ${expectedPaise})`);
+
+        if (state === 'COMPLETED' && paidPaise === expectedPaise) {
+            // Mark the order credited in the same step that checks it, so two
+            // redirects arriving together cannot both credit it.
+            const claimed = await Booking.findOneAndUpdate(
+                { _id: booking._id, 'financials.phonepeOrders': { $elemMatch: { merchantOrderId, credited: false } } },
+                { $set: { 'financials.phonepeOrders.$.credited': true, 'financials.phonepeOrders.$.state': 'COMPLETED' } },
+                { new: true }
+            );
+            if (!claimed) {
+                return res.redirect(`${front}/my-bookings?paymentStatus=success`);
             }
-        }
 
-        if (isCompleted) {
-            const amountJustPaid = booking.financials.balance;
-            booking.financials.amountPaid += amountJustPaid;
-            booking.financials.balance = 0;
-            booking.financials.paymentMode = 'Online (PhonePe)';
-            booking.financials.paymentHistory.push({
-                amount: amountJustPaid,
+            const amountPaid = paidPaise / 100;
+            claimed.financials.paymentHistory.push({
+                amount: amountPaid,
                 mode: 'Online',
                 staff: 'System',
+                note: `PhonePe order ${merchantOrderId}`,
                 timestamp: new Date()
             });
-            booking.status = 'Confirmed';
-            await booking.save();
+            const added = claimed.financials.paymentHistory[claimed.financials.paymentHistory.length - 1];
+            const totalPaid = claimed.financials.paymentHistory.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+            claimed.financials.amountPaid = totalPaid;
+            claimed.financials.balance = Math.max(0, (claimed.financials.totalAmount || 0) - totalPaid);
+            claimed.financials.paymentMode = 'Online (PhonePe)';
+            if (claimed.status === 'Pending') claimed.status = 'Confirmed';
+            await claimed.save();
 
-            // Send Notifications via Backend
+            // Same Finance entry as a staff-added online payment, linked to the payment line.
+            const guest = `${claimed.guestDetails?.firstName || ''} ${claimed.guestDetails?.lastName || ''}`.trim();
+            await new Transaction({
+                type: 'Income',
+                category: 'Room Rent',
+                amount: encrypt(amountPaid.toString()),
+                description: encrypt(`Website Payment (PhonePe) - ${guest} - Ref #${claimed._id.toString().slice(-8)}`),
+                paymentMode: 'Online',
+                recordedBy: 'System',
+                approved: true,
+                date: added.timestamp,
+                booking: claimed._id,
+                paymentId: added._id
+            }).save();
+
             try {
-                await axios.post(`${process.env.BACKEND_URL || 'http://localhost:8000'}/api/bookings/${bookingId}/notify`);
+                await sendBookingNotification(claimed._id);
             } catch (nErr) {
                 console.warn('Notification failed during PhonePe SDK redirect', nErr.message);
             }
 
-            return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5173'}/my-bookings?paymentStatus=success`);
+            return res.redirect(`${front}/my-bookings?paymentStatus=success`);
         }
 
-        booking.financials.paymentMode = 'Online (PhonePe - Failed)';
-        await booking.save();
-        return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5173'}/my-bookings?paymentStatus=failed`);
+        if (state === 'FAILED' || (state === 'COMPLETED' && paidPaise !== expectedPaise)) {
+            await Booking.updateOne(
+                { _id: booking._id, 'financials.phonepeOrders.merchantOrderId': merchantOrderId },
+                { $set: { 'financials.phonepeOrders.$.state': 'FAILED', 'financials.paymentMode': 'Online (PhonePe - Failed)' } }
+            );
+            return res.redirect(`${front}/my-bookings?paymentStatus=failed`);
+        }
+
+        // Still PENDING at PhonePe: nothing is credited yet.
+        return res.redirect(`${front}/my-bookings?paymentStatus=pending`);
     } catch (err) {
         console.error("PhonePe SDK Redirect Handler Error:", err.message);
-        return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:5173'}/my-bookings?paymentStatus=error`);
+        return res.redirect(`${front}/my-bookings?paymentStatus=error`);
     }
 };
 
 router.get('/phonepe-redirect', handlePhonePeRedirect);
 router.post('/phonepe-redirect', handlePhonePeRedirect);
 
-// POST: Notify Admin & WhatsApp
+const escapeHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Sends the "New Booking Alert" email to the hotel once per booking.
+async function sendBookingNotification(bookingId) {
+    // Claim first, so the same booking never sends the alert twice.
+    const booking = await Booking.findOneAndUpdate(
+        { _id: bookingId, adminNotifiedAt: null },
+        { $set: { adminNotifiedAt: new Date() } },
+        { new: true }
+    ).populate('roomCategory');
+    if (!booking) return false;
+
+    const { guestDetails, checkInDate, checkOutDate, financials } = booking;
+    const guestName = escapeHtml(`${guestDetails?.firstName || ''} ${guestDetails?.lastName || ''}`.trim());
+
+    await transporter.sendMail({
+        from: process.env.EMAIL_USER,
+        to: process.env.ADMIN_EMAIL,
+        subject: `New Booking Alert: ${guestName}`,
+        html: `
+            <div style="font-family: sans-serif; max-width: 600px; border: 1px solid #eee; padding: 20px;">
+                <h2 style="color: #0A192F;">New Reservation Received</h2>
+                <p><strong>Guest:</strong> ${guestName}</p>
+                <p><strong>Room:</strong> ${escapeHtml(booking.roomCategory?.title)}</p>
+                <p><strong>Dates:</strong> ${new Date(checkInDate).toLocaleDateString()} to ${new Date(checkOutDate).toLocaleDateString()}</p>
+                <p><strong>Total Amount:</strong> ₹${Number(financials?.totalAmount) || 0}</p>
+                <p><strong>Paid online:</strong> ₹${Number(financials?.amountPaid) || 0}</p>
+                <p><strong>Source:</strong> Website</p>
+                <hr/>
+                <p style="font-size: 12px; color: #888;">Manage this booking in your Admin Dashboard.</p>
+            </div>
+        `
+    });
+    return true;
+}
+
+// POST: Notify Admin (called by the website after a "pay at hotel" booking).
+// Public, so it only works for a website booking made in the last hour, and only once.
 router.post('/:id/notify', async (req, res) => {
     try {
-        const booking = await Booking.findById(req.params.id).populate('roomCategory');
+        if (!mongoose.Types.ObjectId.isValid(String(req.params.id))) {
+            return res.status(404).json({ message: 'Booking not found' });
+        }
+        const booking = await Booking.findById(req.params.id).select('source createdAt adminNotifiedAt');
         if (!booking) return res.status(404).json({ message: 'Booking not found' });
+        const recent = booking.createdAt && (Date.now() - new Date(booking.createdAt).getTime()) < 60 * 60 * 1000;
+        if (booking.source !== 'Website' || !recent) {
+            return res.status(400).json({ message: 'Notification not allowed for this booking' });
+        }
+        if (booking.adminNotifiedAt) {
+            return res.json({ success: true, message: 'Already notified' });
+        }
 
-        const { guestDetails, checkInDate, checkOutDate, financials } = booking;
-        const guestName = `${guestDetails.firstName} ${guestDetails.lastName}`;
-        
-        // 1. Email to Admin
-        const mailOptions = {
-            from: process.env.EMAIL_USER,
-            to: process.env.ADMIN_EMAIL,
-            subject: `New Booking Alert: ${guestName}`,
-            html: `
-                <div style="font-family: sans-serif; max-width: 600px; border: 1px solid #eee; padding: 20px;">
-                    <h2 style="color: #0A192F;">New Reservation Received</h2>
-                    <p><strong>Guest:</strong> ${guestName}</p>
-                    <p><strong>Room:</strong> ${booking.roomCategory?.title}</p>
-                    <p><strong>Dates:</strong> ${new Date(checkInDate).toLocaleDateString()} to ${new Date(checkOutDate).toLocaleDateString()}</p>
-                    <p><strong>Total Amount:</strong> ₹${financials.totalAmount}</p>
-                    <p><strong>Source:</strong> Website</p>
-                    <hr/>
-                    <p style="font-size: 12px; color: #888;">Manage this booking in your Admin Dashboard.</p>
-                </div>
-            `
-        };
-
-        await transporter.sendMail(mailOptions);
-
-        // 2. Simulated WhatsApp Notification (Log)
-        console.log(`[WHATSAPP NOTIFICATION] Forwarding details to +91 62672 76957: 
-            New Booking: ${guestName} 
-            Room: ${booking.roomCategory?.title} 
-            Dates: ${new Date(checkInDate).toLocaleDateString()} - ${new Date(checkOutDate).toLocaleDateString()} 
-            Amount: ₹${financials.totalAmount}`);
-
+        await sendBookingNotification(booking._id);
         res.json({ success: true, message: 'Notifications sent' });
     } catch (err) {
         console.error('Notification Error:', err);
