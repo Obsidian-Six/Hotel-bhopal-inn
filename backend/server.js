@@ -151,6 +151,9 @@ server.listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
     // Auto checkout: 10 AM on checkout day (9 PM for same-day stays), every 5 minutes. AUTO_CHECKOUT=off disables it.
     if (process.env.AUTO_CHECKOUT !== 'off') require('./utils/autoCheckout').startAutoCheckout(app);
+    // Booking.com no-shows: close bookings never checked in NO_SHOW_HOURS (default 40) after the check-in day starts.
+    // Off unless NO_SHOW_AUTO=on. Bookings are marked Cancelled + No-show, never deleted.
+    if (process.env.NO_SHOW_AUTO === 'on') require('./utils/noShow').startAutoNoShow(app);
     // Hotel inbox reader (OTA bookings + reviews). MAIL_SYNC=off disables it.
     if (process.env.MAIL_SYNC !== 'off') require('./utils/mailSync').startMailSync(app);
     // Paytm payments pull every 30 minutes (needs PAYTM_MID + PAYTM_MERCHANT_KEY). PAYTM_SYNC=off disables it.
