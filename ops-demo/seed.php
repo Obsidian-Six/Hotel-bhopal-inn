@@ -89,6 +89,74 @@ $c = $pdo->prepare('INSERT INTO complaints(date, room, type, details, source, re
 $c->execute([date('Y-m-d', strtotime('-9 days')), '104', 'washroom', 'Hair in washbasin, no soap', 'Guest at desk', 'day', 'hk', 'Sita, Mohan', 'sup', 'open', date('c', strtotime('-9 days'))]);
 $c->execute([date('Y-m-d', strtotime('-1 days')), '203', 'cleaning', 'Bathroom not clean at check-in', 'Booking.com review', 'day', 'hk', 'Sita, Mohan', 'sup', 'open', date('c', strtotime('-1 days'))]);
 $c->execute([date('Y-m-d', strtotime('-6 days')), '302', 'other', 'TV remote missing', 'Guest call', 'night', 'hk', 'Sita, Mohan', 'sup', 'waived', date('c', strtotime('-6 days'))]);
+// Team updates from the shared staff link (by category, names typed by staff)
+$pdo->exec('CREATE TABLE IF NOT EXISTS team_updates(
+    id INTEGER PRIMARY KEY AUTOINCREMENT, client_id TEXT UNIQUE, category TEXT NOT NULL, kind TEXT NOT NULL,
+    date TEXT NOT NULL, by_name TEXT NOT NULL, data TEXT NOT NULL, photos TEXT NOT NULL,
+    created_at TEXT NOT NULL, received_at TEXT NOT NULL)');
+$pdo->exec('CREATE TABLE IF NOT EXISTS team_issues(
+    id INTEGER PRIMARY KEY AUTOINCREMENT, client_id TEXT UNIQUE, category TEXT NOT NULL, date TEXT NOT NULL,
+    by_name TEXT NOT NULL, type TEXT NOT NULL, room TEXT, place TEXT, details TEXT, urgent INTEGER NOT NULL DEFAULT 0,
+    photos TEXT NOT NULL, created_at TEXT NOT NULL, received_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT \'open\', fixed_at TEXT, fixed_by TEXT, fix_note TEXT, fix_photos TEXT)');
+$tu = $pdo->prepare('INSERT INTO team_updates(client_id, category, kind, date, by_name, data, photos, created_at, received_at) VALUES(?,?,?,?,?,?,?,?,?)');
+$tn = 0;
+$team = function (string $cat, string $kind, string $date, string $time, string $by, array $data, int $photos = 1) use ($tu, $UP, $photoSrc, &$tn) {
+    $at = strtotime("$date $time");
+    if ($at > time()) return; // nothing from the future
+    $tn++;
+    $ph = [];
+    for ($k = 0; $k < $photos; $k++) { $f = "{$date}_team_demo{$tn}_{$k}.png"; copy($photoSrc, "$UP/$f"); $ph[] = $f; }
+    $tu->execute(["team-$tn", $cat, $kind, $date, $by, json_encode($data, JSON_UNESCAPED_UNICODE), json_encode($ph), date('c', $at), date('c', $at)]);
+};
+$menu = [['Masala tea', 20], ['Coffee', 40], ['Veg sandwich', 90], ['Paneer butter masala', 260], ['Dal tadka', 180], ['Jeera rice', 140], ['Butter roti', 25], ['Veg thali', 220], ['Aloo paratha', 80]];
+for ($i = 6; $i >= 0; $i--) {
+    $d = date('Y-m-d', strtotime("-$i days"));
+    $hkBy = $i % 2 ? 'Sita' : 'Mohan';
+    foreach ([['09:40', 0], ['12:50', 1], ['16:55', 2]] as [$t, $k]) {
+        if (($i === 2 && $k === 1) || ($i === 4 && $k === 2)) continue; // two missed housekeeping updates
+        $rs = [];
+        foreach ($rooms as $q => $r) $rs[$r] = ['clean', 'occupied', 'occupied', 'dirty', 'clean'][($q + $i + $k) % 5];
+        $team('housekeeping', 'rooms', $d, $i === 5 && $k === 0 ? '10:35' : $t, $k === 2 && $i % 3 === 0 ? 'Ravi (front desk)' : $hkBy,
+            ['rooms' => $rs, 'cleaned' => implode(', ', array_slice($rooms, $k * 3, 3)), 'tank_level' => $i === 1 && $k === 2 ? 'Low' : 'Full', 'hotwater' => 'yes', 'linen' => mt_rand(2, 5)], 2);
+    }
+    foreach (['10:50', '15:45', '19:50'] as $k => $t) {
+        if ($i === 3 && $k === 2) continue;
+        $team('supervisor', 'round', $d, $t, 'Vishal', ['checked' => implode(', ', array_slice($rooms, $k * 4, 4)), 'failed' => $i === 1 && $k === 1 ? '203' : '',
+            'common_clean' => $i === 5 && $k === 0 ? 'no' : 'yes', 'tank_level' => 'Full', 'hotwater' => 'yes', 'staff_present' => mt_rand(5, 7), 'notes' => '']);
+    }
+    foreach (['08:55', '13:40', '20:50'] as $k => $t) {
+        $team('frontdesk', 'desk', $d, $t, $k === 2 ? ($i % 3 ? 'Ramesh' : 'Sunil') : 'Ravi', ['occupied' => mt_rand(8, 13), 'checkins' => mt_rand(0, 4), 'checkouts' => mt_rand(0, 4),
+            'cash_drawer' => mt_rand(8, 30) * 100, 'dues' => $k === 1 && $i === 2 ? '205' : '', 'guest_issues' => $i === 1 && $k === 1 ? 'Room 203 asked for extra towels' : '', 'notes' => ''], $k === 2 ? 1 : 0);
+    }
+    $count = mt_rand(3, 6); $sum = 0;
+    for ($b = 0; $b < $count; $b++) {
+        $items = [];
+        foreach (array_rand($menu, 2) as $mi) { $items[] = ['n' => $menu[$mi][0], 'q' => mt_rand(1, 3), 'r' => $menu[$mi][1]]; }
+        $tot = array_sum(array_map(fn($x) => $x['q'] * $x['r'], $items)); $sum += $tot;
+        $isRoom = $b % 3 !== 2;
+        $team('kitchen', 'food_bill', $d, sprintf('%02d:%02d', 9 + $b * 2, 10 + $b * 7), 'Ravi', ['bill_no' => (string)(100 + $i * 10 + $b), 'for' => $isRoom ? 'Room guest' : 'Walk-in / restaurant',
+            'room' => $isRoom ? $rooms[($b * 5 + $i) % count($rooms)] : null, 'guest' => '', 'items' => $items, 'total' => $tot,
+            'payment' => $isRoom ? 'Added to room bill' : ($b % 2 ? 'UPI' : 'Cash'), 'in_cms' => $isRoom ? ($i === 1 && $b === 0 ? 'no' : 'yes') : null], 0);
+    }
+    if ($i !== 3) $team('kitchen', 'food_close', $d, '22:20', 'Ramesh', ['paper_count' => $i === 1 ? $count + 1 : $count, 'paper_total' => $i === 1 ? $sum + 180 : $sum, 'cash' => 400, 'upi' => 300]);
+}
+$ti = $pdo->prepare('INSERT INTO team_issues(client_id, category, date, by_name, type, room, place, details, urgent, photos, created_at, received_at, status, fixed_at, fixed_by, fix_note, fix_photos) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+$iss = [
+    [5, '11:10', 'housekeeping', 'Sita', 'Water', '', 'Water tank', 'Tank overflow pipe leaking', 0, ['fixed', 5, '16:30', 'Vishal', 'Plumber changed the pipe']],
+    [3, '09:30', 'frontdesk', 'Ravi', 'AC / TV', '204', '', 'AC dripping water on the bed', 1, ['fixed', 2, '12:00', 'Vishal', 'AC mechanic cleaned drain']],
+    [1, '18:20', 'housekeeping', 'Mohan', 'Maintenance', '106', '', 'Bathroom tap loose, water keeps running', 0, null],
+    [0, '08:15', 'frontdesk', 'Ravi', 'Hot water', '203', '', 'Guest says no hot water in shower', 1, null],
+];
+foreach ($iss as $k => [$ago, $t, $cat, $by, $type, $room, $place, $det, $urg, $fix]) {
+    $d = date('Y-m-d', strtotime("-$ago days")); $at = date('c', strtotime("$d $t"));
+    if (strtotime("$d $t") > time()) { $d = date('Y-m-d'); $at = date('c', time() - 3600); }
+    $f = "{$d}_team_issue{$k}.png"; copy($photoSrc, "$UP/$f");
+    $fx = $fix ? date('c', strtotime(date('Y-m-d', strtotime("-{$fix[1]} days")) . ' ' . $fix[2])) : null;
+    $ti->execute(["team-issue-$k", $cat, $d, $by, $type, $room, $place, $det, $urg, json_encode([$f]), $at, $at, $fix ? 'fixed' : 'open', $fx, $fix ? $fix[3] : null, $fix ? $fix[4] : null, $fix ? '[]' : null]);
+}
+file_put_contents($DATA . '/team_key.txt', 'de1110de1110de1110de1110');
+@chown($DATA . '/team_key.txt', 'www-data');
 @chown($DATA . '/dailyops.sqlite', 'www-data'); @chown($UP, 'www-data'); @chown($DATA, 'www-data');
 foreach (glob($UP . '/*') ?: [] as $f) @chown($f, 'www-data');
-echo "[ops-demo] sample data ready: $n reports\n";
+echo "[ops-demo] sample data ready: $n reports, $tn team updates\n";

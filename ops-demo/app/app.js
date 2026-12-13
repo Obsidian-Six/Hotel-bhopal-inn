@@ -33,7 +33,7 @@ function toast(msg, bad) {
 }
 
 // ================= what each role fills =================
-const ROLE_LABEL = { admin: 'Owner', manager: 'Manager', supervisor: 'Supervisor', receptionist: 'Receptionist', housekeeping: 'Housekeeping', kitchen: 'Kitchen' };
+const ROLE_LABEL = { team: 'Team', admin: 'Owner', manager: 'Manager', supervisor: 'Supervisor', receptionist: 'Receptionist', housekeeping: 'Housekeeping', kitchen: 'Kitchen' };
 const ROLE_ORDER = ['manager', 'supervisor', 'receptionist', 'housekeeping', 'kitchen'];
 const LEVELS = ['Full', 'Half', 'Low', 'Empty'];
 const ROOM_STATES = [
@@ -171,6 +171,14 @@ const ServerAPI = {
   complaintStatus: (id, status) => call('complaint_status', { method: 'POST', body: { id, status } }),
   stockHistory: date => call('stock_history', { params: { date } }),
   photoUrl: f => 'api.php?a=photo&f=' + encodeURIComponent(f),
+  teamJoin: key => call('team_join', { method: 'POST', body: { key } }),
+  teamAdd: s => call('team_add', { method: 'POST', body: s }),
+  teamDay: date => call('team_day', { params: { date } }),
+  teamRange: (from, to) => call('team_range', { params: { from, to } }),
+  teamFix: b => call('team_issue_fix', { method: 'POST', body: b }),
+  teamLink: () => call('team_link'),
+  teamLinkNew: () => call('team_link_new', { method: 'POST' }),
+  teamMenu: () => call('team_menu'),
 };
 const API = DEMO ? window.DemoAPI : ServerAPI;
 
@@ -181,6 +189,7 @@ const S = {
   date: today(), day: null, dayErr: null, cms: null, cmsErr: null, comp: [], stockHist: null, myComp: [], cform: null,
   month: today().slice(0, 7), monthData: null,
   open: null, zoom: null, aiBusy: false,
+  team: null, teamRange: null, teamKey: null, teamName: ls.get('teamName') || '', tcat: null, tfix: null, openTu: null, menu: null,
 };
 const staffById = id => (S.cfg.staff || []).find(s => s.id === id);
 
@@ -483,6 +492,7 @@ function analyze(day) {
     (c.status === 'waived' ? A : R)(`Room ${c.room}: ${TYPE_LABEL[c.type].toLowerCase()} complaint${c.status === 'waived' ? ' (waived)' : ''}`, [c.details, who.join(' · ')].filter(Boolean).join(' — '));
   }
 
+  for (const f of teamFlags(S.team, day.date)) flags.push({ ...f, team: true });
   flags.sort((a, b) => (a.lvl === b.lvl ? 0 : a.lvl === 'red' ? -1 : 1));
   const att = staff.map(st => {
     const ss = subsOf(latest, st.id), s = ss[ss.length - 1], ov = (day.attendance || {})[st.id] || '';
@@ -502,8 +512,8 @@ function banner() {
   const off = !navigator.onLine;
   const q = S.queue.length;
   let h = '';
-  if (off) h += `<div class="banner amber">You're offline. EOD forms will be saved on this phone and uploaded when internet is back.</div>`;
-  if (q) h += `<div class="banner blue">${q} EOD form${q > 1 ? 's' : ''} waiting to upload ${off ? '' : '<button class="link-btn" data-act="sync">Upload now</button>'}</div>`;
+  if (off) h += `<div class="banner amber">You're offline. Forms will be saved on this phone and uploaded when internet is back.</div>`;
+  if (q) h += `<div class="banner blue">${q} form${q > 1 ? 's' : ''} waiting to upload ${off ? '' : '<button class="link-btn" data-act="sync">Upload now</button>'}</div>`;
   return h;
 }
 let installEvt = null;
@@ -533,6 +543,7 @@ function renderLogin() {
   app.innerHTML = `<header class="top"><div class="top-l"><div class="brand">${esc(S.cfg.hotel_name)}</div><div class="who">Daily Ops</div></div></header>
     <main class="wrap narrow">${banner()}${body}
     ${(DEMO || S.cfg.demo) ? `<p class="hint demo-note">Demo with sample data — PIN for everyone is <b>1234</b>. Log in as <b>Owner</b> to see the dashboard, or as any staff member to fill an EOD.</p>` : ''}
+    ${S.teamErr ? `<p class="err">${esc(S.teamErr)}</p>` : '<p class="hint center">Staff sending team updates: open the staff link the owner sent you. No PIN needed.</p>'}
     ${installHint()}</main>`;
   if (S.pick) { const p = document.getElementById('pin'); p && p.focus(); }
 }
@@ -648,6 +659,21 @@ function fieldInner(f) {
         <div class="rooms">${S.cfg.rooms.map(r => { const st = ROOM_STATES.find(x => x.k === rv[r]); return `<button type="button" class="room${st ? ' st-' + st.k : ''}" data-act="room" data-room="${esc(r)}"><span class="rn">${esc(r)}</span><span class="rs">${st ? st.l : '—'}</span></button>`; }).join('')}</div>
         <div class="row-gap"><button type="button" class="link-btn" data-act="roomsclear">Clear all</button></div></div>`;
     }
+    case 'room1': {
+      return `<div class="field${err}">${lbl}<div class="rooms">${S.cfg.rooms.map(r => `<button type="button" class="room${v === r ? ' st-occupied' : ''}" data-act="room1" data-k="${f.k}" data-room="${esc(r)}"><span class="rn">${esc(r)}</span></button>`).join('')}</div></div>`;
+    }
+    case 'billcheck': return `<div class="field cashcheck" id="billcheck">${billCheckHtml()}</div>`;
+    case 'items': {
+      const items = S.form.data.items || [];
+      return `<div class="field${err}"><div class="lbl">${esc(f.l)}</div><div class="hint">Type the dish name. Menu prices fill in by themselves; change the rate if needed.</div>
+        <datalist id="menuList">${menuOpts()}</datalist>
+        <div class="items">${items.map((it, i) => `<div class="it-row" data-i="${i}">
+          <input class="txt it-n" list="menuList" placeholder="Item, e.g. Paneer butter masala" data-item="${i}" data-col="n" value="${esc(it.n ?? '')}">
+          <div class="it-nums"><button type="button" class="icon-btn sm" data-act="itq" data-i="${i}" data-d="-1" aria-label="Less">−</button><input type="number" inputmode="numeric" min="0" step="any" class="it-q" data-item="${i}" data-col="q" value="${esc(it.q ?? '')}" aria-label="Quantity"><button type="button" class="icon-btn sm" data-act="itq" data-i="${i}" data-d="1" aria-label="More">+</button>
+          <span class="pre">₹</span><input type="number" inputmode="decimal" min="0" step="any" class="it-r" data-item="${i}" data-col="r" value="${esc(it.r ?? '')}" placeholder="Rate" aria-label="Rate">
+          <span class="it-t" id="itt${i}">${inr((num(it.q) || 0) * (num(it.r) || 0))}</span><button type="button" class="link-btn" data-act="itrm" data-i="${i}" aria-label="Remove item">✕</button></div></div>`).join('')}</div>
+        <div class="row-between"><button type="button" class="btn sm" data-act="itadd">+ Add item</button><b id="itTotal">Total ${inr(itemsTotal(items))}</b></div></div>`;
+    }
     case 'stock': {
       const sv = S.form.data.stock || {};
       return `<div class="field${err}"><div class="lbl">${esc(f.l)}</div><div class="hint">Opening + Received − Used should equal Closing.</div>
@@ -684,14 +710,16 @@ function renderForm() {
 }
 function validate() {
   const d = S.form.data, errs = [];
-  for (const f of FORMS[S.me.role].fields) {
-    if (f.opt || f.t === 'cashcheck' || !fieldVisible(f)) continue;
+  const def = S.form.def || FORMS[S.me.role];
+  for (const f of def.fields) {
+    if (f.opt || f.t === 'cashcheck' || f.t === 'billcheck' || !fieldVisible(f)) continue;
+    if (f.t === 'items') { if (!(d.items || []).some(i => String(i.n || '').trim() && num(i.q) > 0)) errs.push(f.k); continue; }
     if (f.t === 'rooms') { if (!Object.values(d.rooms || {}).some(Boolean)) errs.push(f.k); }
     else if (f.t === 'stock') { const v = d.stock || {}; if (S.cfg.stock_items.some(it => STOCK_COLS.some(([c]) => num((v[it.k] || {})[c]) == null))) errs.push(f.k); }
     else if (f.t === 'num' || f.t === 'money') { if (num(d[f.k]) == null) errs.push(f.k); }
     else if (d[f.k] == null || d[f.k] === '') errs.push(f.k);
   }
-  if (!S.form.photos.length) errs.push('_photos');
+  if (S.form.photos.length < (S.form.def ? S.form.def.photo.min : 1)) errs.push('_photos');
   return errs;
 }
 async function compress(file) {
@@ -733,7 +761,8 @@ async function loadDay() {
     API.complaints ? API.complaints(addDays(date, -45), date).then(r => r.complaints, () => []) : [],
     API.stockHistory ? API.stockHistory(date).then(r => r.history, () => null) : null,
   ]);
-  try { [S.day, [S.comp, S.stockHist]] = await Promise.all([API.day(date), extraP]); }
+  const teamP = API.teamDay ? API.teamDay(date).then(r => r, () => null) : Promise.resolve(null);
+  try { let tm; [S.day, [S.comp, S.stockHist], tm] = await Promise.all([API.day(date), extraP, teamP]); if (tm) S.team = tm; }
   catch (e) { S.dayErr = e.message; if (e.status === 401) return logoutLocal(); }
   render();
   S.cmsErr = null;
@@ -746,15 +775,15 @@ function renderDash() {
   if (!S.day || S.day.date !== S.date) body = S.dayErr ? `<div class="card err">${esc(S.dayErr)} <button class="link-btn" data-act="refresh">Try again</button></div>` : '<div class="card muted">Loading…</div>';
   else {
     const A = analyze(S.day);
-    body = actNowHtml(A) + liveHtml(A) + inventoryHtml(A) + tilesHtml(A) + `<nav class="chips">${[...(S.cfg.cms_enabled && S.date === today() ? [['live', 'Live hotel'], ['inv', 'Room inventory']] : []), ['flags', 'Flags'], ...(S.cfg.cms_enabled ? [['hmoney', 'Hotel money'], ['cms', 'CMS check']] : []), ['comp', 'Complaints'], ['status', 'Daily status'], ['money', 'Money'], ['stock', 'Stock'], ['rooms', 'Rooms'], ['att', 'Attendance']].map(([k, l]) => `<a href="#sec-${k}">${l}</a>`).join('')}</nav>
-      <div class="dash-grid">${flagsHtml(A)}${hotelMoneyHtml(A)}${cmsHtml(A)}${complaintsHtml(A)}${statusHtml(A)}${moneyHtml(A)}${stockHtml(A)}${roomsHtml(A)}${attHtml(A)}</div>`;
+    body = actNowHtml(A) + liveHtml(A) + inventoryHtml(A) + tilesHtml(A) + `<nav class="chips">${[['team', 'Team updates'], ...(S.cfg.cms_enabled && S.date === today() ? [['live', 'Live hotel'], ['inv', 'Room inventory']] : []), ['flags', 'Flags'], ...(S.cfg.cms_enabled ? [['hmoney', 'Hotel money'], ['cms', 'CMS check']] : []), ['comp', 'Complaints'], ['status', 'Daily status'], ['money', 'Money'], ['stock', 'Stock'], ['rooms', 'Rooms'], ['att', 'Attendance']].map(([k, l]) => `<a href="#sec-${k}">${l}</a>`).join('')}</nav>
+      <div class="dash-grid">${flagsHtml(A)}${teamDashHtml()}${hotelMoneyHtml(A)}${cmsHtml(A)}${complaintsHtml(A)}${statusHtml(A)}${moneyHtml(A)}${stockHtml(A)}${roomsHtml(A)}${attHtml(A)}</div>`;
   }
   const lbl = S.date === t ? 'Today' : S.date === addDays(t, -1) ? 'Yesterday' : '';
   app.innerHTML = `${header()}<main class="wrap wide">${banner()}
     <div class="datebar"><button class="icon-btn" data-act="day" data-d="-1" aria-label="Previous day">‹</button>
       <label class="dt"><span class="dt-main">${fmtDate(S.date)}</span><span class="muted sm">${lbl || 'Change date'}</span><input type="date" data-datepick value="${S.date}" max="${t}"></label>
       <button class="icon-btn" data-act="day" data-d="1" ${S.date >= t ? 'disabled' : ''} aria-label="Next day">›</button>
-      <button class="btn sm" data-act="month">Month</button></div>
+      <button class="btn sm" data-act="team">Team</button><button class="btn sm" data-act="month">Month</button></div>
     ${body}</main>`;
 }
 function tilesHtml(A) {
@@ -852,7 +881,7 @@ function hotelMoneyHtml(A) {
 function actNowHtml(A) {
   const u = A.flags.filter(f => f.urgent && f.lvl === 'red');
   if (!u.length) return '';
-  return `<section class="actnow"><div class="actnow-h">⚠ Act now</div>${u.map(f => `<div class="actnow-i"${f.id ? ` data-act="open" data-id="${f.id}"` : ''}><b>${esc(f.title)}</b>${f.detail ? `<span>${esc(f.detail)}</span>` : ''}</div>`).join('')}</section>`;
+  return `<section class="actnow"><div class="actnow-h">⚠ Act now</div>${u.map(f => `<div class="actnow-i"${flagAct(f)}><b>${esc(f.title)}</b>${f.detail ? `<span>${esc(f.detail)}</span>` : ''}</div>`).join('')}</section>`;
 }
 function actionChip(a) {
   if (a === 'fine') return `<span class="chip red">${inr(S.cfg.penalty_amount)} fine</span>`;
@@ -876,9 +905,10 @@ function complaintsHtml(A) {
     <p class="muted sm">Cleaning or washroom complaint → the person who cleaned the room and the supervisor who inspected it each get a warning the first time in ${win} days, then a ${inr(pa)} fine for every one after.</p>
     ${A.comps.length ? A.comps.map(c => complaintCard(c, A.acts, true)).join('') : '<p class="all-good">No room complaints logged for this day.</p>'}</section>`;
 }
+const flagAct = f => f.id ? ` data-act="open" data-id="${f.id}"` : f.tu ? ` data-act="topen" data-id="${f.tu}"` : f.tissue || f.team ? ' data-act="team"' : '';
 function flagsHtml(A) {
   return `<section class="card span2" id="sec-flags"><h2 class="h2">Needs attention</h2>${A.flags.length
-    ? `<ul class="flags">${A.flags.map(f => `<li class="flag ${f.lvl}"${f.id ? ` data-act="open" data-id="${f.id}"` : ''}><span class="dot"></span><div class="fx"><div class="ft">${esc(f.title)}</div>${f.detail ? `<div class="fd">${esc(f.detail)}</div>` : ''}</div>${f.id ? '<span class="chev">›</span>' : ''}</li>`).join('')}</ul>`
+    ? `<ul class="flags">${A.flags.map(f => `<li class="flag ${f.lvl}"${flagAct(f)}><span class="dot"></span><div class="fx"><div class="ft">${esc(f.title)}</div>${f.detail ? `<div class="fd">${esc(f.detail)}</div>` : ''}</div>${flagAct(f) ? '<span class="chev">›</span>' : ''}</li>`).join('')}</ul>`
     : '<p class="all-good">All clear — nothing flagged for this day.</p>'}</section>`;
 }
 function statusHtml(A) {
@@ -1025,9 +1055,11 @@ function aiHtml(s, mm) {
 function renderModal() {
   let el = document.getElementById('modal');
   const s = S.open && findSub(S.open);
-  if (!s) { if (el) el.remove(); document.body.classList.remove('noscroll'); return; }
+  const tu = !s && S.openTu && findTu(S.openTu);
+  if (!s && !tu) { if (el) el.remove(); document.body.classList.remove('noscroll'); return; }
   if (!el) { el = document.createElement('div'); el.id = 'modal'; document.body.appendChild(el); el.addEventListener('click', onClick); }
   document.body.classList.add('noscroll');
+  if (tu) { el.innerHTML = teamSheetHtml(tu) + (S.zoom ? `<div class="zoom" data-act="unzoom"><img src="${esc(S.zoom)}" alt=""></div>` : ''); return; }
   const mm = aiCompare(s);
   const late = s.received_at && (new Date(s.received_at) - new Date(s.created_at)) > 30 * 60000;
   el.innerHTML = `<div class="sheet-bg" data-act="close"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="EOD details">
@@ -1061,11 +1093,424 @@ function renderComplaintForm() {
   </main>`;
 }
 
+// ================= team updates (one shared staff link, by category) =================
+const CAT = {
+  frontdesk:    { l: 'Front desk',     icon: '🛎️', main: 'desk',       mainL: 'Front desk update' },
+  supervisor:   { l: 'Supervisor',     icon: '📋', main: 'round',      mainL: 'Supervisor round' },
+  housekeeping: { l: 'Housekeeping',   icon: '🧹', main: 'rooms',      mainL: 'Room status update' },
+  kitchen:      { l: 'Kitchen / Food', icon: '🍽️', main: 'food_close', mainL: 'Close food bills for the day' },
+};
+const CAT_ORDER = ['frontdesk', 'supervisor', 'housekeeping', 'kitchen'];
+const FOOD_FOR = ['Room guest', 'Walk-in / restaurant', 'Staff meal'];
+const FOOD_PAY = ['Added to room bill', 'Cash', 'UPI', 'Card', 'Not paid yet', 'Free / staff'];
+const TEAM_FORMS = {
+  rooms: { cat: 'housekeeping', title: 'Room status update', photo: { l: 'Photos of rooms you cleaned (bed, bathroom)', min: 1, max: 6 }, fields: [
+    { k: 'rooms', l: 'Status of every room right now', t: 'rooms', hint: 'Tap a room to change: Clean → Occupied → Dirty → Maintenance.' },
+    { k: 'cleaned', l: 'Rooms you cleaned since the last update', t: 'textline', opt: true, hint: 'Room numbers, e.g. 103, 204' },
+    { k: 'tank_level', l: 'Water tank level', t: 'select', opts: LEVELS },
+    { k: 'hotwater', l: 'Hot water working in all rooms?', t: 'yesno' },
+    { k: 'linen', l: 'Linen sets changed since the last update', t: 'num', opt: true },
+    { k: 'notes', l: 'Anything else', t: 'text', opt: true },
+  ]},
+  round: { cat: 'supervisor', title: 'Supervisor round', photo: { l: 'Photos from your round (rooms, washrooms, corridor)', min: 1, max: 6 }, fields: [
+    { k: 'checked', l: 'Rooms you checked', t: 'textline', hint: 'Room numbers, e.g. 103, 104, 207' },
+    { k: 'failed', l: 'Rooms NOT OK', t: 'textline', opt: true, hint: 'Room numbers that need cleaning again' },
+    { k: 'common_clean', l: 'Lobby, stairs and corridors clean?', t: 'yesno' },
+    { k: 'tank_level', l: 'Water tank level', t: 'select', opts: LEVELS },
+    { k: 'hotwater', l: 'Hot water working?', t: 'yesno' },
+    { k: 'staff_present', l: 'Staff on duty right now', t: 'num' },
+    { k: 'notes', l: 'Anything else', t: 'text', opt: true },
+  ]},
+  desk: { cat: 'frontdesk', title: 'Front desk update', photo: { l: 'Photo of the register page', min: 0, max: 3 }, fields: [
+    { k: 'occupied', l: 'Rooms occupied right now', t: 'num' },
+    { k: 'checkins', l: 'Check-ins since the last update', t: 'num' },
+    { k: 'checkouts', l: 'Check-outs since the last update', t: 'num' },
+    { k: 'cash_drawer', l: 'Cash in the drawer right now', t: 'money' },
+    { k: 'dues', l: 'Rooms with money still due', t: 'textline', opt: true, hint: 'Room numbers' },
+    { k: 'guest_issues', l: 'Guest complaints or requests', t: 'text', opt: true },
+    { k: 'notes', l: 'Anything else', t: 'text', opt: true },
+  ]},
+  food_bill: { cat: 'kitchen', title: 'Food bill', photo: { l: 'Photo of the paper bill / KOT', min: 0, max: 2 }, fields: [
+    { k: 'bill_no', l: 'Bill / KOT number on the paper', t: 'textline', opt: true },
+    { k: 'for', l: 'Bill for', t: 'select', opts: FOOD_FOR },
+    { k: 'room', l: 'Room', t: 'room1', show_if: ['for', 'Room guest'] },
+    { k: 'guest', l: 'Guest name', t: 'textline', opt: true },
+    { k: 'items', l: 'Items', t: 'items' },
+    { k: 'payment', l: 'Payment', t: 'select', opts: FOOD_PAY },
+    { k: 'in_cms', l: 'Also added in the hotel software (Guest Journey → Food bill)?', t: 'yesno', show_if: ['for', 'Room guest'] },
+    { k: 'notes', l: 'Note', t: 'text', opt: true },
+  ]},
+  food_close: { cat: 'kitchen', title: 'Close food bills for the day', photo: { l: "Photo of today's paper bills / KOT book", min: 1, max: 4 }, fields: [
+    { k: 'paper_count', l: 'How many food bills on paper today?', t: 'num' },
+    { k: 'paper_total', l: 'Total of all paper food bills today', t: 'money' },
+    { k: '_billcheck', t: 'billcheck' },
+    { k: 'cash', l: 'Food money collected in cash', t: 'money' },
+    { k: 'upi', l: 'Food money collected by UPI', t: 'money' },
+    { k: 'notes', l: 'Anything else', t: 'text', opt: true },
+  ]},
+  issue: { cat: null, title: 'Report a problem', photo: { l: 'Photo of the problem', min: 0, max: 4 }, fields: [
+    { k: 'type', l: 'What kind of problem?', t: 'select', opts: [] },
+    { k: 'room', l: 'Which room?', t: 'room1', opt: true, hint: 'Skip if it is not in a room' },
+    { k: 'place', l: 'Or where?', t: 'textline', opt: true, hint: 'e.g. water tank, kitchen, 2nd floor corridor' },
+    { k: 'details', l: 'What is the problem?', t: 'text' },
+    { k: 'urgent', l: 'Urgent? (a guest is affected right now)', t: 'yesno' },
+  ]},
+};
+const KIND_CAT = k => (TEAM_FORMS[k] && TEAM_FORMS[k].cat) || null;
+const hmMin = hm => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+const minsInto = (date, iso) => Math.floor((new Date(iso) - parseYmd(date)) / 60000);
+const nameKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
+const ago = iso => { const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000)); return m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} day${m >= 2880 ? 's' : ''}`; };
+const fmtMin = m => { const d = new Date(); d.setHours(Math.floor(m / 60), m % 60, 0, 0); return fmtTime(d.toISOString()); };
+
+// Each category has times its main update is due. An update counts for the first slot whose window it falls in.
+function slotsFor(cat, date, updates) {
+  const times = ((S.cfg.team_schedule || {})[cat]) || [];
+  const g = S.cfg.team_grace_min ?? 45;
+  const main = updates.filter(u => u.category === cat && u.kind === CAT[cat].main && u.date === date).sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const t = today(), nowM = date === t ? minsInto(date, new Date().toISOString()) : date < t ? 1e9 : -1;
+  let start = 0;
+  return times.map(hm => {
+    const due = hmMin(hm), end = due + g;
+    const hit = main.find(u => { const m = minsInto(date, u.created_at); return m >= start && m < end; });
+    const st = hit ? (minsInto(date, hit.created_at) <= due ? 'ok' : 'late') : nowM >= end ? 'missed' : nowM >= start ? 'due' : 'later';
+    start = end;
+    return { hm, due, st, u: hit || null };
+  });
+}
+function foodSummary(date, updates) {
+  const bills = updates.filter(u => u.kind === 'food_bill' && u.date === date);
+  const total = bills.reduce((a, u) => a + (num(u.data.total) || 0), 0);
+  const byPay = {};
+  for (const u of bills) { const p = u.data.payment || '—'; byPay[p] = (byPay[p] || 0) + (num(u.data.total) || 0); }
+  const close = updates.filter(u => u.kind === 'food_close' && u.date === date).slice(-1)[0] || null;
+  let mismatch = null;
+  if (close) {
+    const pc = num(close.data.paper_count), pt = num(close.data.paper_total);
+    const parts = [];
+    if (pc != null && pc !== bills.length) parts.push(`paper has ${pc} bills, app has ${bills.length}`);
+    if (pt != null && Math.abs(pt - total) > (S.cfg.money_tolerance || 100)) parts.push(`paper total ${inr(pt)}, app total ${inr(total)}`);
+    if (parts.length) mismatch = parts.join(' · ');
+  }
+  return { bills, total, byPay, close, mismatch, notInCms: bills.filter(u => u.data.for === 'Room guest' && u.data.in_cms === 'no').length };
+}
+function teamFlags(T, date) {
+  const out = [];
+  if (!T || T.date !== date) return out;
+  for (const c of CAT_ORDER) for (const s of slotsFor(c, date, T.updates))
+    if (s.st === 'missed') out.push({ lvl: 'red', urgent: c !== 'kitchen', title: `${CAT[c].l}: ${fmtHM(s.hm)} update MISSED`, detail: `Nobody sent the ${CAT[c].mainL.toLowerCase()}` });
+  const open = T.issues.filter(i => i.status === 'open');
+  for (const i of open) {
+    const old = (Date.now() - new Date(i.created_at)) / 3600000;
+    if (i.urgent || old > 24) out.push({ lvl: 'red', urgent: true, title: `${i.urgent ? 'URGENT' : 'Not fixed for ' + ago(i.created_at)}: ${i.type}${i.room ? ' · Room ' + i.room : i.place ? ' · ' + i.place : ''}`, detail: `${i.details} — reported by ${i.by_name}, ${ago(i.created_at)} ago`, tissue: i.id });
+    else out.push({ lvl: 'amber', title: `Open problem: ${i.type}${i.room ? ' · Room ' + i.room : i.place ? ' · ' + i.place : ''}`, detail: `${i.details} — ${i.by_name}, ${ago(i.created_at)} ago`, tissue: i.id });
+  }
+  const F = foodSummary(date, T.updates);
+  if (F.mismatch) out.push({ lvl: 'red', urgent: true, title: 'Food bills do not match the paper', detail: F.mismatch, tu: F.close.id });
+  if (F.notInCms) out.push({ lvl: 'amber', title: `${F.notInCms} room food bill${F.notInCms > 1 ? 's' : ''} not added in the hotel software`, detail: 'Add them in Guest Journey → Food bill so the guest pays at checkout' });
+  for (const u of T.updates.filter(x => x.kind === 'round' && x.date === date)) if (String(u.data.failed || '').trim()) out.push({ lvl: 'amber', title: `Supervisor: rooms NOT OK — ${u.data.failed}`, detail: `Round at ${fmtTime(u.created_at)} by ${u.by_name}`, tu: u.id });
+  for (const u of T.updates.filter(x => ['rooms', 'round'].includes(x.kind) && x.date === date).slice(-2)) {
+    if (u.data.tank_level === 'Low' || u.data.tank_level === 'Empty') out.push({ lvl: 'red', urgent: true, title: `Water tank ${u.data.tank_level.toUpperCase()}`, detail: `${u.by_name} at ${fmtTime(u.created_at)}`, tu: u.id });
+    if (u.data.hotwater === 'no') out.push({ lvl: 'red', urgent: true, title: 'Hot water NOT working', detail: `${u.by_name} at ${fmtTime(u.created_at)}`, tu: u.id });
+  }
+  return out;
+}
+// Who did what over a period: per category on-time %, per person counts.
+function productivity(R, from, to) {
+  const cats = {}, people = {};
+  const P = (n) => { const k = nameKey(n); if (!k) return null; return people[k] || (people[k] = { name: String(n).trim(), updates: 0, slots: 0, late: 0, issues: 0, fixed: 0, bills: 0, cats: {}, last: '' }); };
+  for (const c of CAT_ORDER) cats[c] = { total: 0, ok: 0, late: 0, missed: 0, updates: 0 };
+  for (let d = from; d <= to; d = addDays(d, 1)) for (const c of CAT_ORDER) for (const s of slotsFor(c, d, R.updates)) {
+    if (s.st === 'later' || s.st === 'due') continue;
+    cats[c].total++; cats[c][s.st]++;
+    if (s.u) { const p = P(s.u.by_name); if (p) { p.slots++; if (s.st === 'late') p.late++; } }
+  }
+  for (const u of R.updates) {
+    const p = P(u.by_name); if (!p) continue;
+    p.updates++; p.cats[u.category] = (p.cats[u.category] || 0) + 1; if (u.kind === 'food_bill') p.bills++;
+    if (u.created_at > p.last) p.last = u.created_at;
+    if (cats[u.category]) cats[u.category].updates++;
+  }
+  for (const i of R.issues) {
+    if (i.date >= from && i.date <= to) { const p = P(i.by_name); if (p) { p.issues++; if (i.created_at > p.last) p.last = i.created_at; } }
+    if (i.fixed_by && i.fixed_at && i.fixed_at.slice(0, 10) >= from && i.fixed_at.slice(0, 10) <= to) { const p = P(i.fixed_by); if (p) p.fixed++; }
+  }
+  const fixedList = R.issues.filter(i => i.fixed_at);
+  const avgFixH = fixedList.length ? fixedList.reduce((a, i) => a + (new Date(i.fixed_at) - new Date(i.created_at)) / 3600000, 0) / fixedList.length : null;
+  return { cats, people: Object.values(people).sort((a, b) => (b.slots + b.updates) - (a.slots + a.updates)), avgFixH };
+}
+const pct = (a, b) => b ? Math.round(a * 100 / b) : null;
+
+// ---------- team: name + home ----------
+function teamHeader() {
+  return `<header class="top"><div class="top-l"><div class="brand">${esc(S.cfg.hotel_name)}</div>
+    <div class="who">Team updates${S.teamName ? ' · ' + esc(S.teamName) : ''}${S.cfg.demo ? ' · <b>Demo</b>' : ''}</div></div>
+    <div class="top-r">${S.teamName ? `<button class="link-btn light" data-act="tname">Change name</button>` : ''}</div></header>`;
+}
+function renderTeamName() {
+  const recent = (ls.get('teamNames') || []).slice(0, 8);
+  app.innerHTML = `${teamHeader()}<main class="wrap narrow">${banner()}
+    <h1 class="h1">Who is filling?</h1><p class="muted">Write your own name. Every update shows the owner who sent it and when.</p>
+    ${recent.length ? `<div class="staff-grid">${recent.map(n => `<button class="staff-btn" data-act="tpickname" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div><div class="grp-label">Or a new name</div>` : ''}
+    <form id="tnameForm" class="pin-form"><input id="tname" class="txt" type="text" maxlength="40" autocomplete="name" placeholder="Your name" value="" aria-label="Your name" required>
+    <button class="btn primary" type="submit">Continue</button></form><p class="err" id="tnameErr"></p></main>`;
+}
+function slotChips(c, date, ups, owner) {
+  const sl = slotsFor(c, date, ups);
+  if (!sl.length) return '<span class="muted sm">No fixed time</span>';
+  return `<div class="slots">${sl.map(s => {
+    const lab = s.st === 'ok' ? `✓ ${fmtTime(s.u.created_at)}` : s.st === 'late' ? `Late ${fmtTime(s.u.created_at)}` : s.st === 'missed' ? `✗ ${fmtHM(s.hm)} missed` : s.st === 'due' ? `Due ${fmtHM(s.hm)}` : fmtHM(s.hm);
+    const cls = { ok: 'green', late: 'amber', missed: 'red', due: 'blue', later: 'grey' }[s.st];
+    return `<span class="chip ${cls}"${s.u ? ` data-act="topen" data-id="${s.u.id}"` : ''}>${lab}${s.u && owner ? ` · ${esc(s.u.by_name)}` : ''}</span>`;
+  }).join('')}</div>`;
+}
+function teamQueued() { return S.queue.filter(q => q.api === 'team'); }
+function teamAll() {
+  const T = S.team || { updates: [], issues: [] };
+  const q = teamQueued().filter(x => x.kind !== 'issue' && !T.updates.some(u => u.client_id === x.client_id)).map(x => ({ ...x, id: 'q' + x.client_id, queued: true }));
+  return [...T.updates, ...q];
+}
+function issueRow(i, owner) {
+  const fixed = i.status !== 'open';
+  return `<div class="comp${fixed ? ' waived' : ''}">
+    <div class="row-between"><b>${i.urgent && !fixed ? '<span class="chip red">Urgent</span> ' : ''}${esc(i.type)}${i.room ? ' · Room ' + esc(i.room) : ''}${i.place ? ' · ' + esc(i.place) : ''}</b><span class="muted sm">${fixed ? 'Fixed' : ago(i.created_at) + ' open'}</span></div>
+    <div class="sm">${esc(i.details)}</div>
+    <div class="muted sm">Reported by ${esc(i.by_name)} (${esc((CAT[i.category] || {}).l || '')}) · ${fmtDate(i.date)} ${fmtTime(i.created_at)}${fixed ? ` · fixed by ${esc(i.fixed_by)} ${fmtTime(i.fixed_at)}${i.fix_note ? ' — ' + esc(i.fix_note) : ''}` : ''}</div>
+    ${i.photos.length ? `<div class="photos mini">${i.photos.map(p => `<img src="${esc(API.photoUrl(p))}" data-act="zoom" data-src="${esc(API.photoUrl(p))}" alt="Problem photo" loading="lazy">`).join('')}${(i.fix_photos || []).map(p => `<img class="fixph" src="${esc(API.photoUrl(p))}" data-act="zoom" data-src="${esc(API.photoUrl(p))}" alt="Fixed photo" loading="lazy">`).join('')}</div>` : ''}
+    ${!fixed ? `<button class="btn sm" data-act="tfix" data-id="${i.id}">Mark fixed</button>` : owner ? `<button class="link-btn" data-act="treopen" data-id="${i.id}">Reopen</button>` : ''}
+  </div>`;
+}
+function renderTeamHome() {
+  if (!S.teamName) return renderTeamName();
+  const t = today(), ups = teamAll(), T = S.team || { issues: [] };
+  const open = T.issues.filter(i => i.status === 'open');
+  const qi = teamQueued().filter(x => x.kind === 'issue').length;
+  const tiles = CAT_ORDER.map(c => {
+    const sl = slotsFor(c, t, ups);
+    const miss = sl.filter(s => s.st === 'missed').length, due = sl.find(s => s.st === 'due'), next = sl.find(s => s.st === 'later');
+    const last = ups.filter(u => u.category === c && u.date === t).slice(-1)[0];
+    const st = miss ? 'due' : due ? 'due' : 'ok';
+    return `<button class="cat-tile ${miss ? 'miss' : due ? 'dueb' : ''}" data-act="tcat" data-c="${c}"><span class="ci">${CAT[c].icon}</span><span class="cl">${CAT[c].l}</span>
+      <span class="cs">${miss ? `<b>${miss} update${miss > 1 ? 's' : ''} missed</b>` : due ? `<b>Update due by ${fmtHM(due.hm)}</b>` : next ? `Next by ${fmtHM(next.hm)}` : sl.length ? 'All done for today ✓' : ''}</span>
+      <span class="muted sm">${last ? `Last: ${fmtTime(last.created_at)} by ${esc(last.by_name)}` : 'Nothing yet today'}</span></button>`;
+  }).join('');
+  const feed = ups.filter(u => u.date === t).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 12);
+  app.innerHTML = `${teamHeader()}<main class="wrap narrow">${banner()}
+    <p class="muted">Pick what you are updating. Anyone on duty can fill any section, for example front desk can fill housekeeping or food bills.</p>
+    <div class="cat-grid">${tiles}</div>
+    <button class="btn primary block lg" data-act="tform" data-k="issue">⚠ Report a problem (maintenance, water, room)</button>
+    <section class="card"><h2 class="h2">Open problems ${open.length ? `<span class="chip red">${open.length}</span>` : ''}</h2>
+      ${qi ? `<p class="muted sm">${qi} problem report${qi > 1 ? 's' : ''} saved on this phone, waiting to upload.</p>` : ''}
+      ${open.length ? open.map(i => issueRow(i, false)).join('') : '<p class="all-good">No open problems.</p>'}</section>
+    <section class="card"><h2 class="h2">Today's updates</h2>
+      ${feed.length ? `<ul class="plain">${feed.map(u => `<li class="row-between"><span>${CAT[u.category].icon} ${esc(teamTitle(u))}<div class="muted sm">${esc(u.by_name)}</div></span><span class="muted sm">${fmtTime(u.created_at)} ${u.queued ? '<span class="chip blue">Waiting to upload</span>' : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing yet today.</p>'}</section>
+    ${installHint()}
+    <p class="center"><button class="link-btn" data-act="texit">Leave the team link on this phone</button></p></main>`;
+}
+function teamTitle(u) {
+  if (u.kind === 'food_bill') return `Food bill ${inr(u.data.total)}${u.data.room ? ' · Room ' + u.data.room : u.data.for ? ' · ' + u.data.for : ''}`;
+  return (TEAM_FORMS[u.kind] || { title: u.kind }).title;
+}
+function renderTeamCat() {
+  const c = S.tcat, t = today(), ups = teamAll().filter(u => u.category === c && u.date === t);
+  const acts = c === 'kitchen'
+    ? `<button class="btn primary block lg" data-act="tform" data-k="food_bill">+ New food bill</button><button class="btn block" data-act="tform" data-k="food_close">Close food bills for the day</button>`
+    : `<button class="btn primary block lg" data-act="tform" data-k="${CAT[c].main}">Fill ${CAT[c].mainL.toLowerCase()}</button>`;
+  let extra = '';
+  if (c === 'kitchen') {
+    const F = foodSummary(t, ups);
+    extra = `<section class="card"><h2 class="h2">Food bills today</h2><div class="rec-nums"><div><b>${F.bills.length}</b><span>Bills</span></div><div><b>${inr(F.total)}</b><span>Total</span></div></div>
+      ${F.bills.length ? `<ul class="plain">${F.bills.slice().reverse().map(u => `<li class="row-between" data-act="topen" data-id="${u.id}"><span>${esc(u.data.bill_no ? '#' + u.data.bill_no + ' · ' : '')}${u.data.room ? 'Room ' + esc(u.data.room) : esc(u.data.for || '')}<div class="muted sm">${esc((u.data.items || []).map(i => i.q + '× ' + i.n).join(', '))}</div></span><span class="r"><b>${inr(u.data.total)}</b><div class="muted sm">${esc(u.data.payment || '')} · ${fmtTime(u.created_at)}</div></span></li>`).join('')}</ul>` : ''}</section>`;
+  }
+  app.innerHTML = `${teamHeader()}<main class="wrap narrow">${banner()}
+    <button class="back" data-act="thome">‹ Back</button>
+    <h1 class="h1">${CAT[c].icon} ${CAT[c].l}</h1>
+    <div class="field"><div class="lbl">Today's update times</div>${slotChips(c, t, teamAll(), false)}</div>
+    ${acts}
+    <button class="btn block" data-act="tform" data-k="issue">⚠ Report a problem</button>
+    ${extra}
+    <section class="card"><h2 class="h2">Sent today</h2>${ups.length ? `<ul class="plain">${ups.slice().reverse().map(u => `<li class="row-between"><span>${esc(teamTitle(u))}<div class="muted sm">${esc(u.by_name)}</div></span><span class="muted sm">${fmtTime(u.created_at)}${u.queued ? ' <span class="chip blue">Waiting to upload</span>' : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing yet today.</p>'}</section>
+  </main>`;
+}
+async function openTeamForm(kind) {
+  const def = TEAM_FORMS[kind];
+  if (kind === 'issue') def.fields[0].opts = S.cfg.issue_types || [];
+  const cat = def.cat || S.tcat || 'frontdesk';
+  const key = `team|${kind}|${today()}`;
+  let d = null;
+  try { d = await Store.getDraft(key); } catch (e) {}
+  S.form = { key, team: true, kind, cat, def, date: today(), data: (d && d.data) || {}, photos: (d && d.photos) || [], errors: [] };
+  if (kind === 'food_bill' && !S.form.data.items) S.form.data.items = [{ n: '', q: 1, r: '' }];
+  if (kind === 'food_bill' && !S.menu && API.teamMenu) API.teamMenu().then(r => { S.menu = r.items || []; if (S.form && S.form.kind === 'food_bill') { const dl = document.getElementById('menuList'); if (dl) dl.innerHTML = menuOpts(); } }, () => {});
+  if (kind === 'rooms' && !S.form.data.rooms) {
+    const last = (S.team ? S.team.updates : []).filter(u => u.kind === 'rooms').slice(-1)[0];
+    if (last && last.data.rooms) S.form.data.rooms = { ...last.data.rooms };
+  }
+  S.view = 'tform'; render(); window.scrollTo(0, 0);
+}
+const menuOpts = () => (S.menu || []).map(m => `<option value="${esc(m.n)}">${esc(inr(m.r))}</option>`).join('');
+function itemsTotal(items) { return (items || []).reduce((a, i) => a + (num(i.q) || 0) * (num(i.r) || 0), 0); }
+function billCheckHtml() {
+  const F = foodSummary(today(), teamAll()), d = S.form.data;
+  const pc = num(d.paper_count), pt = num(d.paper_total);
+  const head = `Entered in this app today: <b>${F.bills.length} bill${F.bills.length === 1 ? '' : 's'}, ${inr(F.total)}</b>`;
+  if (pc == null && pt == null) return `<span class="muted">${head}</span>`;
+  const bad = (pc != null && pc !== F.bills.length) || (pt != null && Math.abs(pt - F.total) > (S.cfg.money_tolerance || 100));
+  return bad ? `<span class="bad">${head}. This does not match the paper. Enter the missing bills first.</span>` : `<span class="ok">✓ ${head}. Matches the paper.</span>`;
+}
+function renderTeamForm() {
+  const f = S.form, def = f.def;
+  app.innerHTML = `${teamHeader()}<main class="wrap narrow">${banner()}
+    <button class="back" data-act="tback">‹ Back</button>
+    <h1 class="h1">${esc(def.title)}</h1>
+    <p class="muted">${CAT[f.cat].icon} ${CAT[f.cat].l} · ${fmtDate(f.date)} · filled by <b>${esc(S.teamName)}</b></p>
+    ${f.kind === 'issue' ? `<div class="field"><div class="lbl">Which section is reporting?</div><div class="seg">${CAT_ORDER.map(c => `<button type="button" class="seg-btn${f.cat === c ? ' on' : ''}" data-act="tsetcat" data-c="${c}">${CAT[c].l}</button>`).join('')}</div></div>` : ''}
+    <form id="eodForm" novalidate>
+      ${def.fields.map(fieldHtml).join('')}
+      <div class="field${f.errors.includes('_photos') ? ' has-err' : ''}"><div class="lbl">${esc(def.photo.l)}${def.photo.min ? '' : ' <span class="opt">optional</span>'}</div>
+        <div class="photos">${f.photos.map((p, i) => `<div class="ph"><img src="${p}" alt="Photo ${i + 1}"><button type="button" class="ph-x" data-act="rmphoto" data-i="${i}" aria-label="Remove photo">×</button></div>`).join('')}</div>
+        ${f.photos.length < def.photo.max ? `<div class="photo-btns"><label class="btn"><input type="file" accept="image/*" capture="environment" data-photo hidden>📷 Take photo</label><label class="btn"><input type="file" accept="image/*" multiple data-photo hidden>From gallery</label></div>` : ''}
+      </div>
+      ${f.errors.length ? `<p class="err">Please fill the items marked in red.</p>` : ''}
+      <button class="btn primary block lg" type="submit" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Sending…' : f.kind === 'issue' ? 'Send problem report' : 'Send update'}</button>
+    </form></main>`;
+}
+async function submitTeamForm() {
+  if (S.busy) return;
+  const f = S.form;
+  f.errors = validate();
+  if (f.errors.length) { render(); const e = document.querySelector('.has-err'); e && e.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+  S.busy = true; render();
+  const data = { ...f.data };
+  if (f.kind === 'food_bill') { data.items = (data.items || []).filter(i => String(i.n || '').trim() && num(i.q) > 0).map(i => ({ n: String(i.n).trim(), q: num(i.q), r: num(i.r) || 0 })); data.total = itemsTotal(data.items); if (data.for !== 'Room guest') { delete data.room; delete data.in_cms; } }
+  const sub = { api: 'team', client_id: uuid(), category: f.cat, kind: f.kind, date: f.date, by_name: S.teamName, data, photos: f.photos, created_at: new Date().toISOString() };
+  let msg;
+  try { await API.teamAdd(sub); msg = f.kind === 'issue' ? 'Problem reported. Thank you!' : 'Update sent. Thank you!'; }
+  catch (e) {
+    if (e instanceof NetErr) { await Store.enqueue(sub); msg = 'Saved on this phone. It will upload when internet is back.'; }
+    else { S.busy = false; render(); toast(e.message, true); if (e.status === 401) logoutLocal(); return; }
+  }
+  Store.delDraft(f.key).catch(() => {});
+  S.busy = false; S.form = null; S.view = f.kind === 'issue' ? 'home' : 'tcat'; S.tcat = f.cat;
+  await loadTeam(); render(); window.scrollTo(0, 0); toast(msg);
+}
+function renderIssueFix() {
+  const fx = S.tfix, i = (S.team ? S.team.issues : []).find(x => x.id === fx.id);
+  if (!i) { S.view = 'home'; S.tfix = null; return render(); }
+  app.innerHTML = `${S.me.role === 'admin' ? header() : teamHeader()}<main class="wrap narrow">
+    <button class="back" data-act="tfixback">‹ Back</button>
+    <h1 class="h1">Mark problem fixed</h1>
+    ${issueRow(i, false).replace(/<button[^>]*data-act="tfix"[^>]*>.*?<\/button>/, '')}
+    <div class="field"><label class="lbl" for="fixnote">What was done? <span class="opt">optional</span></label><textarea id="fixnote" data-fk="note" rows="2">${esc(fx.note)}</textarea></div>
+    <div class="field"><div class="lbl">Photo after fixing <span class="opt">optional</span></div>
+      <div class="photos">${fx.photos.map((p, k) => `<div class="ph"><img src="${p}" alt="Photo ${k + 1}"><button type="button" class="ph-x" data-act="fxrm" data-i="${k}" aria-label="Remove photo">×</button></div>`).join('')}</div>
+      ${fx.photos.length < 3 ? `<div class="photo-btns"><label class="btn"><input type="file" accept="image/*" capture="environment" data-fixphoto hidden>📷 Take photo</label></div>` : ''}</div>
+    ${fx.err ? `<p class="err">${esc(fx.err)}</p>` : ''}
+    <button class="btn primary block lg" data-act="tfixsend" ${fx.busy ? 'disabled' : ''}>${fx.busy ? 'Saving…' : 'Fixed ✓'}</button></main>`;
+}
+
+// ---------- owner: team page ----------
+async function loadTeam() {
+  if (!API.teamDay) return;
+  const date = S.me && S.me.role === 'admin' ? S.date : today();
+  try { const r = await API.teamDay(date); S.team = r; ls.set('team_' + date, r); }
+  catch (e) { if (!S.team || S.team.date !== date) S.team = ls.get('team_' + date) || { date, updates: [], issues: [] }; if (e.status === 401) logoutLocal(); }
+  S.queue = await Store.queued().catch(() => []);
+}
+async function loadTeamPage() {
+  S.teamRange = null; render();
+  const from = addDays(S.date, -6);
+  try {
+    const [d, r, k] = await Promise.all([API.teamDay(S.date), API.teamRange(from, S.date), S.teamKey ? { key: S.teamKey } : API.teamLink()]);
+    S.team = d; S.teamRange = { from, to: S.date, ...r }; S.teamKey = k.key;
+  } catch (e) { toast(e.message, true); if (e.status === 401) return logoutLocal(); }
+  render();
+}
+const teamUrl = () => location.origin + location.pathname + '?t=' + encodeURIComponent(S.teamKey || '');
+function teamDashHtml() {
+  const T = S.team;
+  if (!T || T.date !== S.date) return '';
+  const open = T.issues.filter(i => i.status === 'open'), F = foodSummary(S.date, T.updates);
+  return `<section class="card span2" id="sec-team"><div class="row-between"><h2 class="h2">Team updates</h2><button class="btn sm" data-act="team">Open team page ›</button></div>
+    ${CAT_ORDER.map(c => `<div class="team-row"><div class="sname">${CAT[c].icon} ${CAT[c].l}</div>${slotChips(c, S.date, T.updates, true)}</div>`).join('')}
+    <div class="rec-nums"><div><b>${open.length}</b><span>Open problems</span></div><div><b>${F.bills.length}</b><span>Food bills</span></div><div><b>${inr(F.total)}</b><span>Food total</span></div></div></section>`;
+}
+function renderTeamPage() {
+  const t = today();
+  const T = S.team && S.team.date === S.date ? S.team : null, R = S.teamRange;
+  let body = '<div class="card muted">Loading…</div>';
+  if (T) {
+    const F = foodSummary(S.date, T.updates);
+    const open = T.issues.filter(i => i.status === 'open').sort((a, b) => (b.urgent - a.urgent) || a.created_at.localeCompare(b.created_at));
+    const done = T.issues.filter(i => i.status !== 'open');
+    const link = `<section class="card span2"><h2 class="h2">Staff link</h2>
+      <p class="muted sm">Send this one link to all staff (WhatsApp group). They open it, write their name, pick Front desk, Supervisor, Housekeeping or Kitchen, and send updates. No PIN needed. If the link leaks, make a new one: the old link stops working at once.</p>
+      ${S.teamKey ? `<div class="linkbox"><input class="txt" readonly value="${esc(teamUrl())}" aria-label="Staff link"></div>
+      <div class="row-gap"><button class="btn sm" data-act="tcopy">Copy link</button><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Hotel team updates. Open this link, write your name and send your updates: ' + teamUrl())}">Share on WhatsApp</a>
+      <button class="btn sm" data-act="tnewlink">${S.tnewArm ? 'Tap again: old link will stop working' : 'Make a new link'}</button></div>` : '<p class="muted">Loading link…</p>'}</section>`;
+    const sections = CAT_ORDER.map(c => {
+      const ups = T.updates.filter(u => u.category === c).sort((a, b) => b.created_at.localeCompare(a.created_at));
+      return `<section class="card"><h2 class="h2">${CAT[c].icon} ${CAT[c].l}</h2>${slotChips(c, S.date, T.updates, true)}
+        ${ups.length ? `<ul class="flags">${ups.map(u => `<li class="flag tu" data-act="topen" data-id="${u.id}">${u.photos.length ? `<img class="thumb" src="${esc(API.photoUrl(u.photos[0]))}" alt="" loading="lazy">` : '<div class="thumb empty">—</div>'}<div class="fx"><div class="ft">${esc(teamTitle(u))}</div><div class="fd">${esc(u.by_name)} · ${fmtTime(u.created_at)}${(new Date(u.received_at) - new Date(u.created_at)) > 30 * 60000 ? ' · uploaded later' : ''}${u.photos.length ? ` · ${u.photos.length} photo${u.photos.length > 1 ? 's' : ''}` : ''}</div></div><span class="chev">›</span></li>`).join('')}</ul>` : '<p class="muted">No updates this day.</p>'}</section>`;
+    }).join('');
+    const pays = Object.entries(F.byPay).map(([p, v]) => `<tr><td>${esc(p)}</td><td class="r">${inr(v)}</td></tr>`).join('');
+    const food = `<section class="card" id="sec-food"><h2 class="h2">Food bills</h2>
+      <div class="rec-nums"><div><b>${F.bills.length}</b><span>Bills</span></div><div><b>${inr(F.total)}</b><span>Total</span></div><div><b>${F.close ? '✓' : '—'}</b><span>Day closed</span></div></div>
+      ${F.mismatch ? `<p class="err sm">Paper and app don't match: ${esc(F.mismatch)}</p>` : F.close ? '<p class="ok sm">Paper bills match the app ✓</p>' : ''}
+      ${pays ? `<table class="tbl">${pays}</table>` : ''}
+      ${F.bills.length ? `<ul class="plain">${F.bills.map(u => `<li class="row-between" data-act="topen" data-id="${u.id}"><span>${u.data.bill_no ? '#' + esc(u.data.bill_no) + ' · ' : ''}${u.data.room ? 'Room ' + esc(u.data.room) : esc(u.data.for || '')}<div class="muted sm">${esc((u.data.items || []).map(i => i.q + '× ' + i.n).join(', '))}</div></span><span class="r"><b>${inr(u.data.total)}</b><div class="muted sm">${esc(u.by_name)} · ${fmtTime(u.created_at)}</div></span></li>`).join('')}</ul>` : ''}</section>`;
+    const issues = `<section class="card" id="sec-issues"><h2 class="h2">Problems reported ${open.length ? `<span class="chip red">${open.length} open</span>` : ''}</h2>
+      ${open.length ? open.map(i => issueRow(i, true)).join('') : '<p class="all-good">No open problems.</p>'}
+      ${done.length ? `<div class="grp-label">Fixed / closed</div>${done.map(i => issueRow(i, true)).join('')}` : ''}</section>`;
+    let prod = '<section class="card span2"><h2 class="h2">Last 7 days</h2><p class="muted">Loading…</p></section>';
+    if (R) {
+      const P = productivity(R, R.from, R.to);
+      prod = `<section class="card span2" id="sec-prod"><h2 class="h2">Last 7 days · ${fmtDate(R.from)} – ${fmtDate(R.to)}</h2>
+        <div class="tbl-scroll"><table class="tbl"><thead><tr><th>Section</th><th class="r">On time</th><th class="r">Late</th><th class="r">Missed</th><th class="r">Score</th></tr></thead><tbody>
+        ${CAT_ORDER.map(c => { const x = P.cats[c], sc = pct(x.ok + x.late * 0.5, x.total); return `<tr class="${sc != null && sc < 60 ? 'bad' : sc != null && sc < 85 ? 'warn' : ''}"><td>${CAT[c].icon} ${CAT[c].l}</td><td class="r">${x.ok}</td><td class="r">${x.late}</td><td class="r">${x.missed}</td><td class="r"><b>${sc == null ? '—' : sc + '%'}</b></td></tr>`; }).join('')}
+        </tbody></table></div>
+        <div class="grp-label">Who did the work</div>
+        ${P.people.length ? `<div class="tbl-scroll"><table class="tbl"><thead><tr><th>Name</th><th class="r">Updates</th><th class="r">On-time slots</th><th class="r">Food bills</th><th class="r">Problems reported</th><th class="r">Fixed</th><th>Last seen</th></tr></thead><tbody>
+        ${P.people.map(p => `<tr><td>${esc(p.name)}<div class="muted sm">${Object.keys(p.cats).map(c => CAT[c] ? CAT[c].l : c).join(', ')}</div></td><td class="r">${p.updates}</td><td class="r">${p.slots - p.late}${p.late ? ` <span class="muted sm">+${p.late} late</span>` : ''}</td><td class="r">${p.bills}</td><td class="r">${p.issues}</td><td class="r">${p.fixed}</td><td class="muted sm">${p.last ? fmtDate(p.last.slice(0, 10)) + ' ' + fmtTime(p.last) : ''}</td></tr>`).join('')}
+        </tbody></table></div>` : '<p class="muted">No updates in these days.</p>'}
+        <p class="muted sm">Score = updates sent on time (late counts half) out of all due updates. Names are as staff typed them.${P.avgFixH != null ? ` Problems take about ${P.avgFixH < 1 ? 'under 1 hour' : Math.round(P.avgFixH) + ' hours'} to fix.` : ''}</p></section>`;
+    }
+    body = `${link}<div class="dash-grid">${issues}${food}${sections}${prod}</div>`;
+  }
+  const lbl = S.date === t ? 'Today' : S.date === addDays(t, -1) ? 'Yesterday' : '';
+  app.innerHTML = `${header()}<main class="wrap wide">
+    <button class="back" data-act="dash">‹ Dashboard</button>
+    <div class="datebar"><button class="icon-btn" data-act="tday" data-d="-1" aria-label="Previous day">‹</button>
+      <div class="dt"><span class="dt-main">Team · ${fmtDate(S.date)}</span><span class="muted sm">${lbl}</span></div>
+      <button class="icon-btn" data-act="tday" data-d="1" ${S.date >= t ? 'disabled' : ''} aria-label="Next day">›</button></div>
+    ${body}</main>`;
+}
+function findTu(id) { return [...(S.team ? S.team.updates : []), ...(S.teamRange ? S.teamRange.updates : [])].find(u => String(u.id) === String(id)); }
+function teamSheetHtml(u) {
+  const def = TEAM_FORMS[u.kind] || { fields: [] };
+  const rows = def.fields.filter(f => !['billcheck'].includes(f.t) && (!f.show_if || u.data[f.show_if[0]] === f.show_if[1])).map(f => {
+    let v = u.data[f.k], shown;
+    if (f.t === 'rooms') { const rv = v || {}; shown = ROOM_STATES.map(st => { const l = Object.keys(rv).filter(r => rv[r] === st.k); return l.length ? `<div><b>${st.l}:</b> ${esc(l.join(', '))}</div>` : ''; }).join('') || '—'; }
+    else if (f.t === 'items') shown = `<table class="mini">${(v || []).map(i => `<tr><td>${esc(i.n)}</td><td>${i.q} × ${inr(i.r)}</td><td class="r">${inr(i.q * i.r)}</td></tr>`).join('')}<tr><td colspan="2"><b>Total</b></td><td class="r"><b>${inr(u.data.total)}</b></td></tr></table>`;
+    else shown = `<span class="${(f.t === 'yesno' && v === 'no') || (f.k === 'tank_level' && (v === 'Low' || v === 'Empty')) ? 'neg' : ''}">${esc(fmtVal(f, v))}</span>`;
+    return `<tr><th>${esc(f.l)}</th><td>${shown}</td></tr>`;
+  }).join('');
+  return `<div class="sheet-bg" data-act="close"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="Update details">
+    <div class="sheet-head"><div><div class="h2">${esc(teamTitle(u))}</div><div class="muted sm">${CAT[u.category].l} · ${esc(u.by_name)} · ${fmtDate(u.date)} ${fmtTime(u.created_at)}${(new Date(u.received_at) - new Date(u.created_at)) > 30 * 60000 ? ` · uploaded ${fmtTime(u.received_at)}` : ''}</div></div>
+      <button class="icon-btn" data-act="close" aria-label="Close">✕</button></div>
+    <div class="sheet-body">
+      ${u.photos.length ? `<div class="photos big">${u.photos.map(p => `<img src="${esc(API.photoUrl(p))}" data-act="zoom" data-src="${esc(API.photoUrl(p))}" alt="Photo">`).join('')}</div><div class="hint center">Tap a photo to zoom</div>` : '<p class="muted sm">No photo.</p>'}
+      <table class="kv">${rows}</table></div></div>`;
+}
+
 // ================= routing + events =================
 function render() {
   if (!S.cfg) return;
   if (!S.me) renderLogin();
+  else if (S.view === 'tfix' && S.tfix) renderIssueFix();
+  else if (S.me.role === 'team') (S.view === 'tform' && S.form ? renderTeamForm : S.view === 'tcat' && S.tcat ? renderTeamCat : renderTeamHome)();
   else if (S.view === 'complaint' && S.cform) renderComplaintForm();
+  else if (S.me.role === 'admin' && S.view === 'team') renderTeamPage();
   else if (S.me.role === 'admin') (S.view === 'month' ? renderMonth : renderDash)();
   else if (S.view === 'form' && S.form) renderForm();
   else renderStaffHome();
@@ -1079,10 +1524,11 @@ async function loadMine() {
     try { S.myComp = (await API.complaints()).complaints; } catch (e) {}
   }
 }
-function logoutLocal() { S.me = null; S.pick = null; S.view = 'home'; S.day = null; S.open = null; ls.del('me'); render(); }
+function logoutLocal() { S.me = null; S.pick = null; S.view = 'home'; S.day = null; S.open = null; S.openTu = null; S.team = null; S.teamRange = null; S.teamKey = null; ls.del('me'); render(); }
 async function afterLogin() {
   ls.set('me', S.me);
-  if (S.me.role === 'admin') { S.view = 'dash'; S.date = today(); loadDay(); }
+  if (S.me.role === 'team') { S.view = 'home'; render(); await loadTeam(); render(); }
+  else if (S.me.role === 'admin') { S.view = 'dash'; S.date = today(); loadDay(); }
   else { S.view = 'home'; await loadMine(); render(); }
   sync();
 }
@@ -1094,15 +1540,16 @@ async function sync() {
     const q = await Store.queued();
     let sent = 0;
     for (const s of q) {
-      try { await ServerAPI.submit(s); await Store.dequeue(s.client_id); sent++; }
+      try { await (s.api === 'team' ? ServerAPI.teamAdd(s) : ServerAPI.submit(s)); await Store.dequeue(s.client_id); sent++; }
       catch (e) { if (e instanceof NetErr || e.status === 401) break; }
     }
     S.queue = await Store.queued();
-    if (sent) { toast(`${sent} saved EOD${sent > 1 ? 's' : ''} uploaded`); if (S.me && S.me.role !== 'admin') await loadMine(); if (S.view !== 'form') render(); }
+    if (sent) { toast(`${sent} saved form${sent > 1 ? 's' : ''} uploaded`); if (S.me && S.me.role === 'team') await loadTeam(); else if (S.me && S.me.role !== 'admin') await loadMine(); if (S.view !== 'form' && S.view !== 'tform') render(); }
   } catch (e) {} finally { syncing = false; }
 }
-window.addEventListener('online', () => { sync(); if (S.view !== 'form') render(); });
-window.addEventListener('offline', () => { if (S.view !== 'form') render(); });
+window.addEventListener('online', () => { sync(); if (S.view !== 'form' && S.view !== 'tform') render(); });
+window.addEventListener('offline', () => { if (S.view !== 'form' && S.view !== 'tform') render(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.me && S.me.role === 'team' && ['home', 'tcat'].includes(S.view)) loadTeam().then(render); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.me && S.me.role === 'admin' && S.view === 'dash' && !S.open) loadDay(); });
 
 // Live refresh: CMS every minute, staff reports every 3 minutes, while the owner dashboard is open.
@@ -1122,6 +1569,42 @@ setInterval(() => {
 }, 60000);
 
 const ACT = {
+  tpickname: t => setTeamName(t.dataset.v),
+  tname: () => { S.teamName = ''; ls.del('teamName'); S.view = 'home'; S.form = null; render(); },
+  tcat: t => { S.tcat = t.dataset.c; S.view = 'tcat'; render(); window.scrollTo(0, 0); },
+  thome: () => { S.view = 'home'; S.tcat = null; render(); window.scrollTo(0, 0); },
+  tform: t => openTeamForm(t.dataset.k),
+  tback: () => { const f = S.form; S.form = null; S.view = f && f.kind !== 'issue' && S.tcat ? 'tcat' : 'home'; render(); },
+  tsetcat: t => { if (S.form) { S.form.cat = t.dataset.c; render(); } },
+  room1: t => { const k = t.dataset.k; S.form.data[k] = S.form.data[k] === t.dataset.room ? '' : t.dataset.room; S.form.errors = S.form.errors.filter(e => e !== k); saveDraft(); render(); },
+  itadd: () => { (S.form.data.items = S.form.data.items || []).push({ n: '', q: 1, r: '' }); saveDraft(); render(); const l = document.querySelectorAll('.it-n'); l.length && l[l.length - 1].focus(); },
+  itrm: t => { S.form.data.items.splice(Number(t.dataset.i), 1); if (!S.form.data.items.length) S.form.data.items.push({ n: '', q: 1, r: '' }); saveDraft(); render(); },
+  itq: t => { const it = S.form.data.items[Number(t.dataset.i)]; it.q = Math.max(0, (num(it.q) || 0) + Number(t.dataset.d)); saveDraft(); render(); },
+  texit: async () => { ls.del('teamKey'); try { await API.logout(); } catch (e) {} logoutLocal(); },
+  tfix: t => { S.tfix = { id: Number(t.dataset.id), note: '', photos: [], busy: false, err: '', back: S.view }; S.openTu = null; S.view = 'tfix'; render(); window.scrollTo(0, 0); },
+  tfixback: () => { S.view = S.tfix.back || 'home'; S.tfix = null; render(); },
+  fxrm: t => { S.tfix.photos.splice(Number(t.dataset.i), 1); render(); },
+  tfixsend: async () => {
+    const fx = S.tfix; if (fx.busy) return;
+    fx.busy = true; render();
+    try {
+      await API.teamFix({ id: fx.id, by_name: S.teamName, note: fx.note, photos: fx.photos });
+      toast('Marked fixed. Thank you!');
+      S.view = fx.back || 'home'; S.tfix = null;
+      if (S.me.role === 'admin') return loadTeamPage();
+      await loadTeam(); render();
+    } catch (e) { fx.busy = false; fx.err = e instanceof NetErr ? 'No internet. Try again when you are online.' : e.message; render(); }
+  },
+  treopen: async t => { try { await API.teamFix({ id: Number(t.dataset.id), reopen: 1 }); toast('Problem reopened'); loadTeamPage(); } catch (e) { toast(e.message, true); } },
+  team: () => { S.view = 'team'; S.open = null; S.openTu = null; renderModal(); loadTeamPage(); window.scrollTo(0, 0); },
+  tday: t => { const n = addDays(S.date, Number(t.dataset.d)); if (n > today()) return; S.date = n; S.team = null; loadTeamPage(); },
+  topen: t => { if (String(t.dataset.id).startsWith('q')) return; S.openTu = t.dataset.id; S.zoom = null; renderModal(); },
+  tcopy: async () => { try { await navigator.clipboard.writeText(teamUrl()); toast('Link copied'); } catch (e) { const i = document.querySelector('.linkbox input'); if (i) { i.select(); document.execCommand && document.execCommand('copy'); toast('Link copied'); } } },
+  tnewlink: async () => {
+    if (!S.tnewArm) { S.tnewArm = true; render(); setTimeout(() => { S.tnewArm = false; if (S.view === 'team') render(); }, 5000); return; }
+    S.tnewArm = false;
+    try { S.teamKey = (await API.teamLinkNew()).key; toast('New link made. Send it to staff again.'); render(); } catch (e) { toast(e.message, true); }
+  },
   cmsnow: () => refreshCms(),
   pick: t => { S.pick = t.dataset.id; render(); },
   unpick: () => { S.pick = null; render(); },
@@ -1162,11 +1645,11 @@ const ACT = {
   day: t => { const n = addDays(S.date, Number(t.dataset.d)); if (n > today()) return; S.date = n; S.day = null; loadDay(); },
   month: () => { S.view = 'month'; S.month = S.date.slice(0, 7); loadMonth(); },
   mon: t => { const [y, m] = S.month.split('-').map(Number); const d = new Date(y, m - 1 + Number(t.dataset.d), 1); S.month = ymd(d).slice(0, 7); loadMonth(); },
-  dash: () => { S.view = 'dash'; render(); window.scrollTo(0, 0); },
+  dash: () => { S.view = 'dash'; if (!S.day || S.day.date !== S.date) loadDay(); else render(); window.scrollTo(0, 0); },
   open: t => { S.open = t.dataset.id; S.zoom = null; renderModal(); },
-  close: () => { S.open = null; S.zoom = null; renderModal(); },
-  zoom: t => { S.zoom = t.dataset.src; renderModal(); },
-  unzoom: () => { S.zoom = null; renderModal(); },
+  close: () => { S.open = null; S.openTu = null; S.zoom = null; renderModal(); },
+  zoom: t => { S.zoom = t.dataset.src; renderModal(); renderZoom(); },
+  unzoom: () => { S.zoom = null; renderModal(); renderZoom(); },
   verify: async t => {
     const s = findSub(t.dataset.id); if (!s) return;
     const v = !s.verified;
@@ -1195,6 +1678,19 @@ const ACT = {
     S.aiBusy = false; render();
   },
 };
+function renderZoom() {
+  let z = document.getElementById('zoomOnly');
+  if (!S.zoom || document.getElementById('modal')) { if (z) z.remove(); return; }
+  if (!z) { z = document.createElement('div'); z.id = 'zoomOnly'; document.body.appendChild(z); z.addEventListener('click', onClick); }
+  z.innerHTML = `<div class="zoom" data-act="unzoom"><img src="${esc(S.zoom)}" alt=""></div>`;
+}
+function setTeamName(n) {
+  n = String(n || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  if (n.length < 2) { const e = document.getElementById('tnameErr'); if (e) e.textContent = 'Write your name.'; return; }
+  S.teamName = n; ls.set('teamName', n);
+  ls.set('teamNames', [n, ...(ls.get('teamNames') || []).filter(x => nameKey(x) !== nameKey(n))].slice(0, 8));
+  S.view = 'home'; render();
+}
 function onClick(e) {
   const t = e.target.closest('[data-act]');
   if (!t) return;
@@ -1209,14 +1705,25 @@ app.addEventListener('submit', async e => {
     const btn = e.target.querySelector('button'); btn.disabled = true;
     try { S.me = (await API.login(S.pick, pin)).me; S.pick = null; await afterLogin(); }
     catch (err) { errEl.textContent = err instanceof NetErr ? 'No internet. You need internet to log in the first time.' : err.message; btn.disabled = false; }
-  } else if (e.target.id === 'eodForm') submitForm();
+  } else if (e.target.id === 'tnameForm') setTeamName(document.getElementById('tname').value);
+  else if (e.target.id === 'eodForm') (S.form && S.form.team ? submitTeamForm() : submitForm());
 });
 app.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.ck && S.cform) { S.cform[t.dataset.ck] = t.value; return; }
+  if (t.dataset.fk && S.tfix) { S.tfix[t.dataset.fk] = t.value; return; }
   if (!S.form) return;
+  if (t.dataset.item != null) {
+    const i = Number(t.dataset.item), it = S.form.data.items[i], col = t.dataset.col;
+    it[col] = t.value;
+    if (col === 'n') { const m = (S.menu || []).find(x => nameKey(x.n) === nameKey(t.value)); if (m) { it.r = m.r; const ri = document.querySelector(`.it-r[data-item="${i}"]`); if (ri) ri.value = m.r; } }
+    const tt = document.getElementById('itt' + i); if (tt) tt.textContent = inr((num(it.q) || 0) * (num(it.r) || 0));
+    const tot = document.getElementById('itTotal'); if (tot) tot.textContent = 'Total ' + inr(itemsTotal(S.form.data.items));
+    S.form.errors = S.form.errors.filter(x => x !== 'items'); saveDraft(); return;
+  }
   if (t.dataset.k) {
     S.form.data[t.dataset.k] = t.value; saveDraft();
+    const bc = document.getElementById('billcheck'); if (bc && /^paper_/.test(t.dataset.k)) bc.innerHTML = billCheckHtml();
     const cc = document.getElementById('cashcheck'); if (cc && /^cash/.test(t.dataset.k) || (cc && ['expenses'].includes(t.dataset.k))) cc.innerHTML = cashCheckHtml();
     if (t.value !== '') { S.form.errors = S.form.errors.filter(x => x !== t.dataset.k); const f = t.closest('.field'); f && f.classList.remove('has-err'); }
   }
@@ -1230,8 +1737,11 @@ app.addEventListener('input', e => {
 });
 app.addEventListener('change', async e => {
   const t = e.target;
-  if (t.hasAttribute('data-photo') && S.form) {
-    const files = [...t.files].slice(0, 4 - S.form.photos.length);
+  if (t.hasAttribute('data-fixphoto') && S.tfix) {
+    for (const f of [...t.files].slice(0, 3 - S.tfix.photos.length)) { try { S.tfix.photos.push(await compress(f)); } catch (err) { toast('Could not read that photo', true); } }
+    render();
+  } else if (t.hasAttribute('data-photo') && S.form) {
+    const files = [...t.files].slice(0, (S.form.def ? S.form.def.photo.max : 4) - S.form.photos.length);
     for (const f of files) { try { S.form.photos.push(await compress(f)); } catch (err) { toast('Could not read that photo', true); } }
     S.form.errors = S.form.errors.filter(x => x !== '_photos'); saveDraft(); render();
   } else if (S.form && t.dataset.k && t.type === 'time') {
@@ -1246,8 +1756,15 @@ async function boot() {
   try { S.cfg = (await API.config()).config; }
   catch (e) { app.innerHTML = `<div class="boot">Could not load the app. ${esc(e.message)}<br><br><button class="btn" onclick="location.reload()">Try again</button></div>`; return; }
   document.title = `${S.cfg.hotel_name} · Daily Ops`;
+  const urlKey = new URLSearchParams(location.search).get('t');
+  if (urlKey) { ls.set('teamKey', urlKey); history.replaceState(null, '', location.pathname); }
   try { S.me = (await API.me()).me; if (S.me) ls.set('me', S.me); else ls.del('me'); }
   catch (e) { S.me = e instanceof NetErr ? ls.get('me') : null; }
+  const tk = ls.get('teamKey');
+  if (tk && API.teamJoin && (urlKey || !S.me)) {
+    try { S.me = (await API.teamJoin(tk)).me; ls.set('me', S.me); }
+    catch (e) { if (!(e instanceof NetErr)) { ls.del('teamKey'); S.teamErr = e.message; if (S.me && S.me.role === 'team') S.me = null; } }
+  }
   S.queue = await Store.queued().catch(() => []);
   if (S.me) await afterLogin(); else render();
 }

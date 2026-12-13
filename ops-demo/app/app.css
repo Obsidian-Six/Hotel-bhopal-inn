@@ -252,3 +252,33 @@ div.srow { cursor: default; }
 .hm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; }
 @media (max-width: 640px) { .hm-grid { grid-template-columns: 1fr; } }
 tr.warn td { background: var(--amber-bg); }
+
+/* ---- team updates (shared staff link) ---- */
+.cat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 14px; }
+.cat-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 14px 12px; border-radius: 14px; border: 1px solid var(--line); background: #fff; cursor: pointer; font: inherit; color: inherit; min-height: 128px; }
+.cat-tile .ci { font-size: 28px; line-height: 1; }
+.cat-tile .cl { font-weight: 700; font-size: 16px; }
+.cat-tile .cs { font-size: 13px; }
+.cat-tile.miss { border-color: var(--red); background: var(--red-bg); }
+.cat-tile.miss .cs b { color: var(--red); }
+.cat-tile.dueb { border-color: var(--blue); background: var(--blue-bg); }
+.cat-tile.dueb .cs b { color: var(--blue); }
+.slots { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.slots .chip[data-act] { cursor: pointer; }
+.team-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.team-row .sname { min-width: 140px; }
+.flag.tu { cursor: pointer; align-items: center; }
+.photos.mini img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); cursor: zoom-in; }
+.photos.mini img.fixph { outline: 2px solid var(--green); outline-offset: -2px; }
+.items { display: grid; gap: 10px; margin: 6px 0 10px; }
+.it-row { border: 1px solid var(--line); border-radius: 10px; padding: 8px; display: grid; gap: 6px; background: #fafaf8; }
+.it-row .txt { width: 100%; }
+.it-nums { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.it-nums input { width: 64px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+.it-nums .it-r { width: 84px; }
+.it-nums .it-t { margin-left: auto; font-weight: 700; }
+.icon-btn.sm { width: 34px; height: 34px; font-size: 18px; }
+.linkbox .txt { width: 100%; font-size: 13px; }
+.plain li[data-act] { cursor: pointer; }
+.r { text-align: right; }
+#zoomOnly .zoom { position: fixed; inset: 0; z-index: 60; }
