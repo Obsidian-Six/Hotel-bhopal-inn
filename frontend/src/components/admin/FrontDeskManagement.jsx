@@ -6,7 +6,7 @@ import {
   Plus, Info, ArrowRight, User, Calendar, CreditCard, AlertTriangle, History, FastForward, Coffee, TrendingUp, BarChart3, CalendarPlus, Zap, Activity, Bed,
   Trash2, Edit3, ShieldCheck, DollarSign, CalendarCheck, Tag, FileEdit,
   MessageCircle, Share2, Download, Copy, Check, ExternalLink,
-  Utensils, Search, Minus, CheckSquare, ClipboardCheck, AlertCircle
+  Utensils, Search, Minus, CheckSquare, ClipboardCheck, AlertCircle, ChevronLeft, UserX, LogIn
 } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { socket } from '@/lib/socket';
@@ -14,6 +14,7 @@ import FrontDeskAnalytics from './FrontDeskAnalytics';
 import FoodBill from './FoodBill';
 import GuestJourney, { checkoutDueAt } from './GuestJourney';
 import RoomMove from './RoomMove';
+import { istDay, todayIST, addDays, dayLabel, dayBuckets, groupByCheckIn, bookingComNoShowState } from '@/lib/deskDays';
 
 const API_BASE = config.API_URL;
 
@@ -1198,8 +1199,23 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
     }
   }, [isMeterModalOpen]);
 
-  const [selectedDashboardDate, setSelectedDashboardDate] = useState('');
+  // Front desk list view: 'day' (one day: arrivals, departures, in-house), 'upcoming', 'past' or 'all'
+  const [deskView, setDeskView] = useState('day');
+  const [deskDay, setDeskDay] = useState(todayIST());
+  const [pastDaysShown, setPastDaysShown] = useState(14);
   const [dashboardSearch, setDashboardSearch] = useState('');
+  const [today, setToday] = useState(todayIST());
+  // Keep "today" right if the screen is left open past midnight
+  useEffect(() => {
+    const t = setInterval(() => {
+      const now = todayIST();
+      setToday(prev => {
+        if (prev !== now) setDeskDay(d => (d === prev ? now : d));
+        return now;
+      });
+    }, 60 * 1000);
+    return () => clearInterval(t);
+  }, []);
 
   const formatDate = (dateStr) => {
     if (!dateStr) return '';
@@ -1223,13 +1239,69 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
     return name.includes(clean(q)) || room === q;
   };
 
-  const filteredDashboardBookings = (bookings || []).filter(b => {
-    if (!matchesDashboardSearch(b)) return false;
-    if (!selectedDashboardDate) return true;
-    const targetDate = selectedDashboardDate;
-    const cIn = b.checkInDate ? b.checkInDate.split('T')[0] : '';
-    return cIn === targetDate;
-  });
+  // Mark a guest who never arrived as a no-show (booking kept as Cancelled, never deleted)
+  const handleMarkNoShow = async (booking) => {
+    const name = `${booking.guestDetails?.firstName || ''} ${booking.guestDetails?.lastName || ''}`.trim();
+    if (!window.confirm(`Mark ${name || 'this guest'} as a NO-SHOW?\n\nThe booking will be closed as Cancelled (No-show). It is kept in Past bookings for your records, not deleted.`)) return;
+    try {
+      await axios.post(`${API_BASE}/api/bookings/${booking._id}/no-show`);
+      fetchData();
+    } catch (err) {
+      alert('Could not mark no-show: ' + (err.response?.data?.message || err.message));
+    }
+  };
+
+  const handleUndoNoShow = async (booking) => {
+    if (!window.confirm('Undo this no-show? The booking goes back to Confirmed.')) return;
+    try {
+      await axios.post(`${API_BASE}/api/bookings/${booking._id}/undo-no-show`);
+      fetchData();
+    } catch (err) {
+      alert('Could not undo: ' + (err.response?.data?.message || err.message));
+    }
+  };
+
+  // Sections shown in the front desk list, depending on the view (and search, which looks at every booking)
+  const deskSections = useMemo(() => {
+    const all = bookings || [];
+    if (dashboardSearch.trim()) {
+      return groupByCheckIn(all.filter(matchesDashboardSearch), 'desc')
+        .map(g => ({ key: `s-${g.day}`, title: dayLabel(g.day, today), sub: 'Check-in', items: g.items }));
+    }
+    if (deskView === 'day') {
+      const { arrivals, departures, inHouse, late, cancelled } = dayBuckets(all, deskDay);
+      const when = deskDay === today ? 'today' : `on ${dayLabel(deskDay, today)}`;
+      return [
+        { key: 'arr', title: `Arriving ${when}`, tone: 'emerald', icon: 'in', items: arrivals, empty: 'No arrivals.' },
+        { key: 'dep', title: `Leaving ${when}`, tone: 'rose', icon: 'out', items: departures, empty: 'No departures.' },
+        { key: 'late', title: 'Expected earlier, not checked in yet', tone: 'amber', items: late, hideIfEmpty: true },
+        { key: 'inh', title: 'Staying in-house', tone: 'indigo', items: inHouse, hideIfEmpty: true },
+        { key: 'can', title: 'Cancelled / no-show', tone: 'slate', items: cancelled, hideIfEmpty: true },
+      ];
+    }
+    if (deskView === 'upcoming') {
+      return groupByCheckIn(all.filter(b => istDay(b.checkInDate) > today), 'asc')
+        .map(g => ({ key: `u-${g.day}`, title: dayLabel(g.day, today), sub: `${g.items.length} arriving`, items: g.items }));
+    }
+    if (deskView === 'past') {
+      return groupByCheckIn(all.filter(b => istDay(b.checkInDate) < today), 'desc')
+        .slice(0, pastDaysShown)
+        .map(g => ({ key: `p-${g.day}`, title: dayLabel(g.day, today), sub: `${g.items.length} booking${g.items.length > 1 ? 's' : ''} due to check in`, items: g.items }));
+    }
+    return [{ key: 'all', title: 'All bookings (newest first)', items: all }];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookings, deskView, deskDay, dashboardSearch, today, pastDaysShown]);
+
+  const deskCounts = useMemo(() => {
+    const all = bookings || [];
+    const t = dayBuckets(all, today);
+    return {
+      today: t.arrivals.length + t.departures.length,
+      upcoming: all.filter(b => istDay(b.checkInDate) > today && b.status !== 'Cancelled').length,
+      pastDays: new Set(all.filter(b => istDay(b.checkInDate) < today).map(b => istDay(b.checkInDate))).size,
+    };
+  }, [bookings, today]);
+
 
   const handlePrint = (booking) => {
     if (!booking) return;
@@ -1822,7 +1894,9 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
         const now = new Date();
         const overdue = bookings.filter(b => b.status === 'Checked-In' && (b.checkoutOverdue || (checkoutDueAt(b) && now >= checkoutDueAt(b))));
         const pendingInsp = bookings.filter(b => b.status === 'Checked-Out' && b.roomInspection?.pending);
-        if (!overdue.length && !pendingInsp.length) return null;
+        const bcomNoShows = bookings.filter(b => bookingComNoShowState(b, today) === 'due')
+          .sort((a, b) => new Date(a.checkInDate) - new Date(b.checkInDate));
+        if (!overdue.length && !pendingInsp.length && !bcomNoShows.length) return null;
         const open = (b) => { setSelectedBooking(b); setIsDetailOpen(true); };
         return (
           <div className="bg-white rounded-lg shadow border-2 border-amber-300 p-3 sm:p-4 space-y-3">
@@ -1836,6 +1910,22 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                       <span className="font-black text-rose-700">Room {b.roomUnit?.roomNumber || '—'}</span>
                       <span className="text-xs text-slate-600 block">{b.guestDetails?.firstName} · {(b.financials?.balance || 0) > 0 ? `₹${Number(b.financials.balance).toLocaleString('en-IN')} due` : 'auto checkout soon'}</span>
                     </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {bcomNoShows.length > 0 && (
+              <div>
+                <p className="text-[11px] font-bold text-slate-500 mb-1.5">Booking.com guests who did not arrive (check-in day is over, no room checked in)</p>
+                <div className="flex flex-wrap gap-2">
+                  {bcomNoShows.map(b => (
+                    <div key={b._id} className="bg-rose-50 border border-rose-300 rounded-lg px-3 py-2 flex items-center gap-3">
+                      <button type="button" onClick={() => open(b)} className="text-left">
+                        <span className="font-black text-rose-700">{b.guestDetails?.firstName} {b.guestDetails?.lastName}</span>
+                        <span className="text-xs text-slate-600 block">Check-in {formatDate(b.checkInDate)}{b.otaReferenceId ? ` · #${b.otaReferenceId}` : ''}</span>
+                      </button>
+                      <button type="button" onClick={() => handleMarkNoShow(b)} className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded text-[10px] font-black uppercase tracking-wider flex items-center gap-1"><UserX size={11} />No-show</button>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -1866,26 +1956,6 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
               <History size={16} className={loading ? 'animate-spin' : ''} />
             </button>
             
-            {/* Calendar Date Picker Filter */}
-            <div className="flex items-center gap-2 bg-slate-900/80 px-3 py-1.5 rounded border border-slate-700">
-              <Calendar size={14} className="text-[#BFA37E]" />
-              <span className="text-[10px] font-bold text-slate-300 uppercase whitespace-nowrap">Filter Date:</span>
-              <input 
-                type="date"
-                value={selectedDashboardDate}
-                onChange={e => setSelectedDashboardDate(e.target.value)}
-                className="bg-slate-800 text-white text-xs font-bold px-2 py-0.5 rounded border border-slate-600 focus:outline-none focus:border-[#BFA37E] cursor-pointer"
-              />
-              {selectedDashboardDate && (
-                <button 
-                  onClick={() => setSelectedDashboardDate('')}
-                  className="text-[10px] bg-amber-500 hover:bg-amber-600 text-slate-950 px-2 py-0.5 rounded font-black uppercase tracking-wider transition-all ml-1"
-                >
-                  Show All
-                </button>
-              )}
-            </div>
-
             {/* Search by room number, guest name or phone */}
             <div className="flex items-center gap-2 bg-slate-900/80 px-3 py-1.5 rounded border border-slate-700">
               <Search size={14} className="text-[#BFA37E]" />
@@ -1937,15 +2007,88 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
           </div>
         </div>
         
-        {/* Phone: one card per booking, tap to open */}
-        <div className="md:hidden divide-y divide-slate-100">
-          {loading && bookings.length === 0 ? <p className="p-8 text-center text-slate-400 font-bold text-xs uppercase">Loading…</p>
-          : filteredDashboardBookings.length === 0 ? <p className="p-8 text-center text-slate-400 font-bold text-xs">{dashboardSearch.trim() ? `No bookings match "${dashboardSearch.trim()}".` : 'No bookings for this date.'}</p>
-          : filteredDashboardBookings.map(booking => {
+        {/* View tabs: Today (or any day) / Upcoming / Past / All */}
+        <div className="bg-slate-50 border-b border-slate-200 px-3 sm:px-4 py-3 flex flex-col lg:flex-row lg:items-center gap-3 justify-between">
+          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Which bookings to show">
+            {[
+              { id: 'today', label: 'Today', count: deskCounts.today, active: deskView === 'day' && deskDay === today, go: () => { setDeskView('day'); setDeskDay(today); } },
+              { id: 'upcoming', label: 'Upcoming', count: deskCounts.upcoming, active: deskView === 'upcoming', go: () => setDeskView('upcoming') },
+              { id: 'past', label: 'Past', count: null, active: deskView === 'past', go: () => { setDeskView('past'); setPastDaysShown(14); } },
+              { id: 'all', label: 'All', count: null, active: deskView === 'all', go: () => setDeskView('all') },
+            ].map(t => (
+              <button key={t.id} type="button" role="tab" aria-selected={t.active && !dashboardSearch.trim()} onClick={() => { t.go(); setDashboardSearch(''); }}
+                className={`h-9 px-4 rounded-full text-xs font-black uppercase tracking-wider border transition-colors ${t.active && !dashboardSearch.trim() ? 'bg-[#1A2B48] text-white border-[#1A2B48]' : 'bg-white text-[#1A2B48] border-slate-300 hover:border-[#1A2B48]'}`}>
+                {t.label}{t.count ? <span className={`ml-1.5 px-1.5 rounded-full text-[10px] ${t.active && !dashboardSearch.trim() ? 'bg-[#BFA37E] text-slate-950' : 'bg-slate-200'}`}>{t.count}</span> : null}
+              </button>
+            ))}
+          </div>
+          {/* Pick any day: arrivals, departures and in-house guests for that day */}
+          <div className="flex items-center gap-1.5">
+            <button type="button" aria-label="Previous day" onClick={() => { setDeskView('day'); setDeskDay(d => addDays(deskView === 'day' ? d : today, -1)); setDashboardSearch(''); }} className="h-9 w-9 flex items-center justify-center rounded-full border border-slate-300 bg-white hover:border-[#1A2B48]"><ChevronLeft size={16} /></button>
+            <label className="flex items-center gap-2 h-9 px-3 rounded-full border border-slate-300 bg-white">
+              <Calendar size={14} className="text-[#BFA37E]" />
+              <span className="sr-only">Show day</span>
+              <input type="date" value={deskView === 'day' ? deskDay : ''} onChange={e => { if (e.target.value) { setDeskView('day'); setDeskDay(e.target.value); setDashboardSearch(''); } }}
+                className="text-xs font-bold text-[#1A2B48] bg-transparent focus:outline-none cursor-pointer" />
+            </label>
+            <button type="button" aria-label="Next day" onClick={() => { setDeskView('day'); setDeskDay(d => addDays(deskView === 'day' ? d : today, 1)); setDashboardSearch(''); }} className="h-9 w-9 flex items-center justify-center rounded-full border border-slate-300 bg-white hover:border-[#1A2B48]"><ChevronRight size={16} /></button>
+          </div>
+        </div>
+        {(() => {
+          const heading = dashboardSearch.trim() ? `Search results for "${dashboardSearch.trim()}" (all dates)`
+            : deskView === 'day' ? `${dayLabel(deskDay, today)}${deskDay === today ? ` · ${new Date(`${deskDay}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}` : ''}`
+            : deskView === 'upcoming' ? 'Upcoming arrivals, nearest first'
+            : deskView === 'past' ? 'Past bookings, most recent first (by check-in date)' : 'Every booking, newest booking first';
+          const day = deskView === 'day' && !dashboardSearch.trim() ? dayBuckets(bookings, deskDay) : null;
+          return (
+            <div className="px-3 sm:px-4 py-2.5 border-b border-slate-200 flex flex-wrap items-center gap-x-4 gap-y-1">
+              <p className="text-sm font-black text-[#1A2B48]">{heading}</p>
+              {day && <p className="text-xs font-bold text-slate-500">
+                <span className="text-emerald-700">{day.arrivals.length} arriving</span> · <span className="text-rose-700">{day.departures.length} leaving</span> · <span className="text-indigo-700">{day.inHouse.length} staying</span>
+                {day.late.length ? <> · <span className="text-amber-700">{day.late.length} not arrived</span></> : null}
+                {day.cancelled.length ? <> · <span>{day.cancelled.length} cancelled</span></> : null}
+              </p>}
+              {deskView === 'day' && deskDay !== today && !dashboardSearch.trim() && (
+                <button type="button" onClick={() => setDeskDay(today)} className="text-[11px] font-black uppercase text-[#BFA37E] hover:underline">Back to today</button>
+              )}
+            </div>
+          );
+        })()}
+
+        {(() => {
+          const toneHead = { emerald: 'bg-emerald-50 text-emerald-800 border-emerald-200', rose: 'bg-rose-50 text-rose-800 border-rose-200', indigo: 'bg-indigo-50 text-indigo-800 border-indigo-200', amber: 'bg-amber-50 text-amber-900 border-amber-300', slate: 'bg-slate-100 text-slate-600 border-slate-200' };
+          const sections = deskSections.filter(sec => !(sec.hideIfEmpty && sec.items.length === 0));
+          const statusLabel = (b) => (b.status === 'Cancelled' && b.noShow?.marked ? 'No-show' : b.status);
+          const statusCls = (b) => b.status === 'Checked-In' ? 'bg-emerald-500 text-white' : b.status === 'Confirmed' ? 'bg-amber-500 text-white' : b.status === 'Checked-Out' ? 'bg-slate-700 text-white' : (b.status === 'Cancelled' && b.noShow?.marked) ? 'bg-rose-700 text-white' : 'bg-slate-400 text-white';
+          // Booking.com guest not checked in: amber on the arrival day, red once that day is over
+          const noShowBadge = (b) => {
+            const st = bookingComNoShowState(b, today);
+            if (!st) return null;
+            return st === 'due'
+              ? <span className="whitespace-nowrap text-[9px] font-black uppercase bg-rose-600 text-white px-1.5 py-0.5 rounded">Booking.com · did not arrive</span>
+              : <span className="whitespace-nowrap text-[9px] font-black uppercase bg-amber-400 text-slate-950 px-1.5 py-0.5 rounded">Booking.com · not arrived yet</span>;
+          };
+          const noShowButton = (b, cls = '') => (['Pending', 'Confirmed'].includes(b.status) && istDay(b.checkInDate) < today) ? (
+            <button type="button" onClick={(e) => { e.stopPropagation(); handleMarkNoShow(b); }} title="Guest never came: close the booking as a no-show (kept for records)"
+              className={`px-2.5 py-1 bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white border border-rose-300 rounded text-[10px] font-black uppercase tracking-wider flex items-center gap-1 ${cls}`}>
+              <UserX size={11} /><span className="whitespace-nowrap">No-show</span>
+            </button>
+          ) : (b.noShow?.marked && isSuperAdmin) ? (
+            <button type="button" onClick={(e) => { e.stopPropagation(); handleUndoNoShow(b); }} title="Undo the no-show"
+              className={`px-2.5 py-1 bg-white text-slate-600 hover:bg-slate-100 border border-slate-300 rounded text-[10px] font-black uppercase tracking-wider ${cls}`}>Undo no-show</button>
+          ) : null;
+          const rowAccent = (b) => {
+            const st = bookingComNoShowState(b, today);
+            return st === 'due' ? 'bg-rose-50/70 border-l-4 border-l-rose-500' : st === 'today' ? 'bg-amber-50/60 border-l-4 border-l-amber-400' : b.status === 'Cancelled' ? 'opacity-60' : '';
+          };
+          const emptyText = dashboardSearch.trim() ? `No bookings match "${dashboardSearch.trim()}".`
+            : deskView === 'upcoming' ? 'No upcoming bookings.' : deskView === 'past' ? 'No past bookings.' : 'No bookings.';
+          const nothing = sections.every(sec => sec.items.length === 0) && !(deskView === 'day' && !dashboardSearch.trim());
+
+          const card = (booking) => {
             const due = booking.groupId && !booking.groupLeader ? null : (booking.financials?.balance || 0);
-            const st = booking.status === 'Checked-In' ? 'bg-emerald-500 text-white' : booking.status === 'Confirmed' ? 'bg-amber-500 text-white' : booking.status === 'Checked-Out' ? 'bg-slate-700 text-white' : 'bg-slate-400 text-white';
             return (
-              <button key={booking._id} type="button" onClick={() => { setSelectedBooking(booking); setIsDetailOpen(true); }} className="w-full text-left flex items-center gap-3 px-3 py-3 active:bg-slate-50">
+              <div key={booking._id} role="button" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') { setSelectedBooking(booking); setIsDetailOpen(true); } }} onClick={() => { setSelectedBooking(booking); setIsDetailOpen(true); }} className={`w-full text-left flex items-center gap-3 px-3 py-3 active:bg-slate-50 cursor-pointer ${rowAccent(booking)}`}>
                 <div className="w-16 shrink-0 text-center bg-slate-100 rounded-lg py-2">
                   <div className="text-lg font-black text-[#1A2B48] leading-none">{booking.roomUnit?.roomNumber || '—'}</div>
                   <div className="text-[8px] font-bold text-slate-500 uppercase mt-1 truncate px-1">{(booking.roomCategory?.title || '').replace(/\s*room$/i, '')}</div>
@@ -1954,46 +2097,32 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                   <div className="font-bold text-sm truncate">{booking.guestDetails?.firstName} {booking.guestDetails?.lastName}</div>
                   <div className="text-[11px] text-slate-500">{formatDate(booking.checkInDate)} → {formatDate(booking.checkOutDate)}</div>
                   <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                    <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${st}`}>{booking.status}</span>
+                    <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${statusCls(booking)}`}>{statusLabel(booking)}</span>
                     <span className="text-[9px] font-bold uppercase text-slate-500">{booking.source}</span>
+                    {noShowBadge(booking)}
                     {booking.otaImport?.importedAt && <span className={`text-[9px] font-black uppercase px-1.5 rounded ${booking.otaImport.prepaid ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'}`}>{booking.otaImport.prepaid ? 'Prepaid' : 'From email'}</span>}
                     {booking.otaImport?.needsDetails && <span className="text-[9px] font-black uppercase bg-amber-100 text-amber-800 px-1.5 rounded">Check extranet</span>}
                     {booking.otaImport?.cancelRequested && <span className="text-[9px] font-black uppercase bg-rose-100 text-rose-800 px-1.5 rounded">Cancel request</span>}
                     {booking.groupSize > 1 && <span className="text-[9px] font-black uppercase bg-violet-100 text-violet-800 px-1.5 rounded">Group</span>}
                   </div>
+                  {noShowButton(booking, 'mt-2 w-fit')}
                 </div>
                 <div className="text-right shrink-0">
-                  {due === null ? <span className="text-[10px] font-black text-violet-700">GROUP BILL</span> : (due > 0 && booking.otaImport?.prepaid && ['Confirmed','Pending'].includes(booking.status)) ? <span className="text-[10px] font-black text-emerald-700">PAID TO OTA</span> : due > 0 ? <span className="text-sm font-black text-rose-600">₹{due.toLocaleString('en-IN')}</span> : <span className="text-xs font-black text-emerald-600">PAID ✓</span>}
+                  {booking.status === 'Cancelled' ? <span className="text-[10px] font-black text-slate-400">—</span> : due === null ? <span className="text-[10px] font-black text-violet-700">GROUP BILL</span> : (due > 0 && booking.otaImport?.prepaid && ['Confirmed','Pending'].includes(booking.status)) ? <span className="text-[10px] font-black text-emerald-700">PAID TO OTA</span> : due > 0 ? <span className="text-sm font-black text-rose-600">₹{due.toLocaleString('en-IN')}</span> : <span className="text-xs font-black text-emerald-600">PAID ✓</span>}
                   <ChevronRight size={18} className="text-slate-300 ml-auto mt-1" />
                 </div>
-              </button>
+              </div>
             );
-          })}
-        </div>
+          };
 
-        <div className="overflow-x-auto hidden md:block">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-slate-50 text-[#1A2B48] text-[10px] font-bold uppercase tracking-widest border-b border-slate-200">
-                <th className="px-6 py-4">Room</th>
-                <th className="px-6 py-4">Guest Info</th>
-                <th className="px-6 py-4">Stay Window</th>
-                <th className="px-6 py-4 text-center">Source</th>
-                <th className="px-6 py-4 text-center">Status</th>
-                <th className="px-6 py-4 text-right">Balance</th>
-                <th className="px-6 py-4"></th>
-              </tr>
-            </thead>
-            <tbody className="text-xs">
-              {loading && bookings.length === 0 ? (
-                <tr><td colSpan="7" className="p-12 text-center text-slate-400 uppercase font-bold tracking-widest">Syncing Dashboard...</td></tr>
-              ) : filteredDashboardBookings.length === 0 ? (
-                <tr><td colSpan="7" className="p-12 text-center text-slate-400 uppercase font-bold tracking-widest">{dashboardSearch.trim() ? `No bookings match "${dashboardSearch.trim()}"${selectedDashboardDate ? ` on ${selectedDashboardDate}` : ''}.` : `No bookings found for selected calendar date (${selectedDashboardDate}).`}</td></tr>
-              ) : filteredDashboardBookings.map((booking) => (
-                <tr key={booking._id} onClick={() => { setSelectedBooking(booking); setIsDetailOpen(true); }} className="border-b hover:bg-emerald-50/50 cursor-pointer transition-colors group">
+          const row = (booking) => (
+
+                <tr key={booking._id} onClick={() => { setSelectedBooking(booking); setIsDetailOpen(true); }} className={`border-b hover:bg-emerald-50/50 cursor-pointer transition-colors group ${rowAccent(booking)}`}>
                   <td className="px-6 py-5">
                     <div className="flex flex-col">
-                        <span className="text-lg font-black text-[#1A2B48]">{booking.roomUnit?.roomNumber || (booking.status === 'Confirmed' ? 'Assign at check-in' : '---')}</span>
+                        {booking.roomUnit?.roomNumber
+                          ? <span className="text-lg font-black text-[#1A2B48]">{booking.roomUnit.roomNumber}</span>
+                          : <span className="text-[11px] font-black uppercase text-slate-500 whitespace-nowrap">{['Confirmed', 'Pending'].includes(booking.status) ? 'No room yet' : '---'}</span>}
                         <span className="text-[10px] text-slate-400 font-bold uppercase">{booking.roomCategory?.title}</span>
                         {booking.groupSize > 1 && (
                           <span className="mt-1 inline-block w-fit text-[9px] font-black uppercase bg-violet-100 text-violet-800 px-2 py-0.5 rounded-sm">
@@ -2029,24 +2158,23 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                     </div>
                   </td>
                   <td className="px-6 py-5 text-center">
-                    <span className={`whitespace-nowrap inline-block px-3.5 py-1 rounded-full text-[10px] font-black uppercase shadow-sm ${
-                        booking.status === 'Checked-In' ? 'bg-emerald-500 text-white' : 
-                        booking.status === 'Confirmed' ? 'bg-amber-500 text-white' : 
-                        booking.status === 'Checked-Out' ? 'bg-slate-700 text-white' : 'bg-slate-400 text-white'
-                    }`}>
-                      {booking.status}
+                    <span className={`whitespace-nowrap inline-block px-3.5 py-1 rounded-full text-[10px] font-black uppercase shadow-sm ${statusCls(booking)}`}>
+                      {statusLabel(booking)}
                     </span>
+                    {noShowBadge(booking) && <div className="mt-1">{noShowBadge(booking)}</div>}
                   </td>
                   <td className="px-6 py-5 text-right font-black">
-                    {booking.groupId && !booking.groupLeader ?
+                    {booking.status === 'Cancelled' ? <span className="text-slate-400">—</span> :
+                    booking.groupId && !booking.groupLeader ?
                         <span className="text-violet-700 text-xs">ON GROUP BILL</span> :
-                    booking.financials.balance > 0 ? 
-                        <span className="text-rose-600">₹{booking.financials.balance.toLocaleString()}</span> : 
+                    (booking.financials?.balance || 0) > 0 ? 
+                        <span className="text-rose-600">₹{booking.financials.balance.toLocaleString('en-IN')}</span> : 
                         <span className="text-emerald-600">PAID ✓</span>
                     }
                   </td>
                   <td className="px-6 py-5 text-right">
                     <div className="flex items-center justify-end gap-2">
+                      {noShowButton(booking)}
                       <button 
                         type="button"
                         onClick={(e) => {
@@ -2065,10 +2193,79 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                     </div>
                   </td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+          );
+
+          return (
+            <>
+              {/* Phone: one card per booking, tap to open */}
+              <div className="md:hidden">
+                {loading && bookings.length === 0 ? <p className="p-8 text-center text-slate-400 font-bold text-xs uppercase">Loading…</p>
+                : nothing ? <p className="p-8 text-center text-slate-400 font-bold text-xs">{emptyText}</p>
+                : sections.map(sec => (
+                  <div key={sec.key}>
+                    {(sections.length > 1 || sec.sub || sec.tone) && (
+                      <div className={`px-3 py-2 text-[11px] font-black uppercase tracking-widest border-y flex items-center gap-2 ${toneHead[sec.tone] || 'bg-slate-50 text-[#1A2B48] border-slate-200'}`}>
+                        {sec.icon === 'in' ? <LogIn size={13} /> : sec.icon === 'out' ? <LogOut size={13} /> : <Calendar size={13} />}
+                        <span>{sec.title}</span><span className="opacity-70">({sec.items.length})</span>
+                      </div>
+                    )}
+                    <div className="divide-y divide-slate-100">
+                      {sec.items.length === 0 ? <p className="px-3 py-4 text-xs text-slate-400 font-bold">{sec.empty || 'None.'}</p> : sec.items.map(card)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="overflow-x-auto hidden md:block">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 text-[#1A2B48] text-[10px] font-bold uppercase tracking-widest border-b border-slate-200">
+                      <th className="px-6 py-4">Room</th>
+                      <th className="px-6 py-4">Guest Info</th>
+                      <th className="px-6 py-4">Stay Window</th>
+                      <th className="px-6 py-4 text-center">Source</th>
+                      <th className="px-6 py-4 text-center">Status</th>
+                      <th className="px-6 py-4 text-right">Balance</th>
+                      <th className="px-6 py-4"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="text-xs">
+                    {loading && bookings.length === 0 ? (
+                      <tr><td colSpan="7" className="p-12 text-center text-slate-400 uppercase font-bold tracking-widest">Syncing Dashboard...</td></tr>
+                    ) : nothing ? (
+                      <tr><td colSpan="7" className="p-12 text-center text-slate-400 uppercase font-bold tracking-widest">{emptyText}</td></tr>
+                    ) : sections.map(sec => (
+                      <React.Fragment key={sec.key}>
+                        {(sections.length > 1 || sec.sub || sec.tone) && (
+                          <tr className={`border-y ${toneHead[sec.tone] || 'bg-slate-50 text-[#1A2B48] border-slate-200'}`}>
+                            <td colSpan="7" className="px-6 py-2.5">
+                              <span className="flex items-center gap-2 text-[11px] font-black uppercase tracking-widest">
+                                {sec.icon === 'in' ? <LogIn size={14} /> : sec.icon === 'out' ? <LogOut size={14} /> : <Calendar size={14} />}
+                                {sec.title} <span className="opacity-70">({sec.items.length})</span>
+                                {sec.sub && !sec.tone && <span className="normal-case tracking-normal font-bold opacity-60 ml-2">{sec.sub}</span>}
+                              </span>
+                            </td>
+                          </tr>
+                        )}
+                        {sec.items.length === 0
+                          ? <tr><td colSpan="7" className="px-6 py-4 text-slate-400 font-bold">{sec.empty || 'None.'}</td></tr>
+                          : sec.items.map(row)}
+                      </React.Fragment>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {deskView === 'past' && !dashboardSearch.trim() && deskCounts.pastDays > pastDaysShown && (
+                <div className="p-4 text-center border-t border-slate-200">
+                  <button type="button" onClick={() => setPastDaysShown(n => n + 14)} className="h-9 px-5 rounded-full border border-slate-300 text-xs font-black uppercase tracking-wider text-[#1A2B48] hover:border-[#1A2B48]">
+                    Show older days ({deskCounts.pastDays - pastDaysShown} more)
+                  </button>
+                </div>
+              )}
+            </>
+          );
+        })()}
       </div>
 
       {/* Enhanced Guest Detail Panel */}

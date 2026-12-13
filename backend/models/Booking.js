@@ -144,6 +144,14 @@ const BookingSchema = new mongoose.Schema({
         cancelledAt: { type: Date },
         importedAt: { type: Date }
     },
+    // Booking.com no-show: guest never arrived, so the booking was closed as Cancelled and kept for records
+    noShow: {
+        marked: { type: Boolean, default: false },
+        auto: { type: Boolean, default: false },   // closed by the automatic rule, not by staff
+        by: { type: String, default: '' },
+        at: { type: Date },
+        previousStatus: { type: String, default: '' }
+    },
     // Auto checkout (10 AM on checkout day; 9 PM for same-day stays)
     autoCheckedOut: { type: Boolean, default: false },
     checkoutOverdue: { type: Boolean, default: false }, // past checkout time but balance due, so not auto checked out

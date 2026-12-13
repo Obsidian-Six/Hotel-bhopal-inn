@@ -14,6 +14,7 @@ const STAFF_BACK_DAYS = 2;
 const istYmd = d => new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 const staffEarliestDay = () => istYmd(Date.now() - STAFF_BACK_DAYS * 86400000);
 const Transaction = require('../models/Transaction');
+const { markNoShow, NOT_ARRIVED } = require('../utils/noShow');
 const { encrypt, decrypt } = require('../utils/crypto');
 const axios = require('axios');
 const crypto = require('crypto');
@@ -52,10 +53,9 @@ if (clientId && clientSecret) {
 // GET: Today's Summary Stats for Front Desk
 router.get('/front-desk/stats', staffOrIntegration, async (req, res) => {
     try {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const tomorrow = new Date(today);
-        tomorrow.setDate(tomorrow.getDate() + 1);
+        // Today in India time, whatever the server's own time zone is
+        const today = new Date(`${istYmd(new Date())}T00:00:00+05:30`);
+        const tomorrow = new Date(today.getTime() + 86400000);
 
         const checkIns = await Booking.countDocuments({
             checkInDate: { $gte: today, $lt: tomorrow },
@@ -549,6 +549,47 @@ router.post('/group', protect, admin, async (req, res) => {
 });
 
 // POST: Check-In Guest
+// No-show: the guest never arrived. The booking is closed as Cancelled with a No-show mark and kept
+// (never deleted) so it still shows in Past bookings and can be matched with Booking.com.
+router.post('/:id/no-show', protect, admin, async (req, res) => {
+    try {
+        const booking = await Booking.findById(req.params.id);
+        if (!booking) return res.status(404).json({ message: 'Booking not found' });
+        if (!NOT_ARRIVED.includes(booking.status)) return res.status(400).json({ message: `This booking is ${booking.status}. Only bookings not yet checked in can be marked no-show.` });
+        if (istYmd(booking.checkInDate) > istYmd(new Date())) return res.status(400).json({ message: 'The check-in day has not started yet.' });
+        const by = `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim() || req.user.email || 'Staff';
+        markNoShow(booking, { by, auto: false });
+        await booking.save();
+        await booking.populate('roomCategory roomUnit');
+        const io = req.app.get('socketio');
+        if (io) io.emit('booking_updated', { type: 'no-show', bookingId: booking._id });
+        res.json(booking);
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
+// Undo a no-show (owner only): puts the booking back to the status it had before.
+router.post('/:id/undo-no-show', protect, superAdmin, async (req, res) => {
+    try {
+        const booking = await Booking.findById(req.params.id);
+        if (!booking) return res.status(404).json({ message: 'Booking not found' });
+        if (!booking.noShow?.marked) return res.status(400).json({ message: 'This booking is not marked as a no-show.' });
+        const by = `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim() || req.user.email || 'Owner';
+        booking.status = NOT_ARRIVED.includes(booking.noShow.previousStatus) ? booking.noShow.previousStatus : 'Confirmed';
+        booking.noShow = { marked: false, auto: false, by: '', at: undefined, previousStatus: '' };
+        booking.editLog = booking.editLog || [];
+        booking.editLog.push({ by, role: req.user.role, at: new Date(), changes: 'No-show undone' });
+        await booking.save();
+        await booking.populate('roomCategory roomUnit');
+        const io = req.app.get('socketio');
+        if (io) io.emit('booking_updated', { type: 'no-show-undone', bookingId: booking._id });
+        res.json(booking);
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
 router.post('/:id/check-in', protect, admin, async (req, res) => {
     try {
         const { roomUnit, idProof } = req.body;
