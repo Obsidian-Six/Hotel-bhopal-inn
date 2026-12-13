@@ -8,15 +8,55 @@ const STEPS = ['Called guest', 'Guest not reachable', 'Issue noted', 'Fixed', 'R
 
 // Open negative reviews summary (also readable by the Daily Ops app key)
 router.get('/summary', staffOrIntegration, async (req, res) => {
-    const open = await GuestReview.find({ negative: true, status: { $ne: 'Closed' } }).sort({ reviewDate: -1 }).limit(20)
-        .select('platform guestName rating outOf status dueAt reviewDate flags');
-    const now = Date.now();
-    res.json({ openNegative: open.length, overdue: open.filter(r => r.dueAt && r.dueAt.getTime() < now).length, items: open });
+    const q = { negative: true, status: { $ne: 'Closed' } };
+    const [count, open, toCheck] = await Promise.all([
+        GuestReview.countDocuments(q),
+        GuestReview.find(q).sort({ reviewDate: -1 }).limit(20).select('platform guestName rating outOf status dueAt reviewDate flags'),
+        GuestReview.countDocuments({ needsCheck: true, negative: false, status: { $ne: 'Closed' } })
+    ]);
+    const overdue = await GuestReview.countDocuments({ ...q, dueAt: { $lt: new Date() } });
+    res.json({ openNegative: count, overdue, toCheck, items: open });
+});
+
+// Where reviews come from and whether each source is working (shown at the top of Guest Reviews)
+router.get('/sources', protect, admin, async (req, res) => {
+    const MailLink = require('../models/MailLink');
+    const OtaEmail = require('../models/OtaEmail');
+    const { googleState } = require('../utils/googleReviews');
+    const link = await MailLink.findOne().select('email enabled lastCheckAt lastOkAt lastError');
+    const since = new Date(Date.now() - 30 * 86400000);
+    const byPlatform = await GuestReview.aggregate([
+        { $match: { reviewDate: { $gte: since } } },
+        { $group: { _id: '$platform', total: { $sum: 1 }, negative: { $sum: { $cond: ['$negative', 1, 0] } }, last: { $max: '$reviewDate' } } }
+    ]);
+    const reviewEmails = await OtaEmail.countDocuments({ date: { $gte: since }, kind: 'review' });
+    res.json({
+        inbox: link ? { email: link.email, enabled: link.enabled, lastCheckAt: link.lastCheckAt, lastOkAt: link.lastOkAt, lastError: link.lastError } : null,
+        google: { ...googleState, configured: !!(process.env.GOOGLE_PLACES_API_KEY && process.env.GOOGLE_PLACE_ID) },
+        last30Days: byPlatform, reviewEmails
+    });
+});
+
+// "Check now": Google + look back through the inbox for review notices, then read them
+router.post('/rescan', protect, admin, async (req, res) => {
+    const io = req.app.get('socketio');
+    const days = Math.min(Math.max(Number(req.body?.days) || 30, 1), 60);
+    const out = { google: null, inbox: null, read: null, errors: [] };
+    try { out.google = await require('../utils/googleReviews').syncGoogleReviews(io, { quiet: true }); }
+    catch (e) { out.errors.push(`Google: ${e.message}`); }
+    try { out.inbox = await require('../utils/mailSync').scanReviewEmails({ days }); }
+    catch (e) { out.errors.push(`Inbox: ${e.responseText || e.message}`); }
+    try {
+        const { processPending, reprocessMissedReviews } = require('../utils/otaImport');
+        await processPending(io);
+        out.read = await reprocessMissedReviews(io, { days });
+    } catch (e) { out.errors.push(`Reading emails: ${e.message}`); }
+    res.json(out);
 });
 
 router.get('/', protect, admin, async (req, res) => {
     const q = {};
-    if (req.query.filter === 'open') { q.negative = true; q.status = { $ne: 'Closed' }; }
+    if (req.query.filter === 'open') { q.status = { $ne: 'Closed' }; q.$or = [{ negative: true }, { needsCheck: true }]; }
     else if (req.query.filter === 'negative') q.negative = true;
     else if (req.query.filter === 'positive') q.negative = false;
     if (req.query.platform) q.platform = req.query.platform;
@@ -66,8 +106,11 @@ router.post('/:id/action', protect, admin, async (req, res) => {
 router.put('/:id/negative', protect, admin, async (req, res) => {
     const rev = await GuestReview.findById(req.params.id);
     if (!rev) return res.status(404).json({ message: 'Review not found' });
+    const wasToCheck = rev.needsCheck;
     rev.negative = !!req.body.negative;
+    rev.needsCheck = false;
     if (!rev.negative) rev.status = 'Closed';
+    else if (wasToCheck) { rev.status = 'Open'; rev.dueAt = new Date(Date.now() + 24 * 3600000); }
     else if (rev.status === 'Closed') { rev.status = 'Open'; rev.dueAt = new Date(Date.now() + 24 * 3600000); }
     rev.actions.push({ step: 'Note', note: rev.negative ? 'Marked as negative' : 'Marked as not negative', by: req.user ? `${req.user.firstName} ${req.user.lastName}`.trim() : '' });
     await rev.save();

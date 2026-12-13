@@ -1,4 +1,5 @@
 // Decide if a review is negative, save it, link it to the booking, and raise the alarm.
+// Age rule (see reviewAge): under 7 days old → alarm email; 7 to 45 days → open in the tab, no email; older → saved closed.
 const nodemailer = require('nodemailer');
 const GuestReview = require('../models/GuestReview');
 const Booking = require('../models/Booking');
@@ -74,16 +75,26 @@ const saveReview = async (data, io, opts = {}) => {
     const existing = await GuestReview.findOne({ ...dupQ, text: data.text || '' });
     if (existing) return existing;
     const { negative, flags } = judge(data);
+    const needsCheck = !negative && !!data.needsCheck;
     const booking = await findBooking(data);
     const rev = await GuestReview.create({
-        ...data, negative, flags, booking: booking ? booking._id : null,
-        status: negative && !opts.oldNote ? 'Open' : 'Closed',
+        ...data, negative, needsCheck, flags, booking: booking ? booking._id : null,
+        status: (negative || needsCheck) && !opts.oldNote ? 'Open' : 'Closed',
         actions: negative && opts.oldNote ? [{ step: 'Closed', note: opts.oldNote, by: 'System' }] : [],
         dueAt: new Date(Date.now() + 24 * 3600000)
     });
     if (negative && !opts.quiet) await alertNegative(rev, io);
+    else if (negative && rev.status === 'Open' && io) io.emit('review_alert', { id: rev._id, platform: rev.platform, rating: rev.rating, outOf: rev.outOf, guestName: rev.guestName });
     else if (io) io.emit('review_new', { id: rev._id });
     return rev;
 };
 
-module.exports = { judge, saveReview, findBooking, BAD_WORDS };
+// How to treat a review by its age when the software first sees it
+const reviewAge = (date) => {
+    const days = (Date.now() - new Date(date || Date.now()).getTime()) / 86400000;
+    if (days > 45) return { quiet: true, oldNote: 'Older than 45 days when the software first read it.' };
+    if (days > 7) return { quiet: true };
+    return {};
+};
+
+module.exports = { reviewAge, judge, saveReview, findBooking, BAD_WORDS };

@@ -1,4 +1,4 @@
-// Reads OTA emails (MakeMyTrip/Goibibo, Booking.com, Agoda, Airbnb) and turns them into plain facts.
+// Reads OTA emails (MakeMyTrip/Goibibo, Booking.com, Agoda, Airbnb, Google Business Profile review notices) and turns them into plain facts.
 // Each parser returns null when the email is not one it understands.
 const { htmlToText } = require('./htmlText');
 
@@ -177,20 +177,68 @@ function airbnb(e, b) {
     return null;
 }
 
+// ---------- Any platform: "you got a new review" notices ----------
+// MakeMyTrip/Goibibo, Booking.com, Agoda and Google each send a short notice when a guest reviews the hotel.
+// Their layouts change often, so this reads them loosely: score if we can find one, guest name, a bit of the text.
+// A notice with no score and no text is still saved, marked "open the platform to read it", so nothing is missed.
+const REVIEW_SUBJECT = /\bnew (?:guest )?reviews?\b|\b(?:left|wrote|posted|gave) (?:you |your property |us )?(?:a |an )?(?:new )?(?:\d(?:\.\d)?[- ]?star )?(?:review|rating)|\breview(?:ed)? (?:received|from|for|of your)|\breviewed (?:your|you|hotel)|\brated (?:your|their|you)|\bguest (?:review|rating|feedback)|\bnew (?:rating|feedback)\b|\b(?:review|rating) alert\b|\bnegative (?:review|feedback)\b|\bcustomer review\b/i;
+const NOT_A_REVIEW = /\b(?:tips?|how to|improve|boost|increase|webinar|newsletter|award|certificate|invitation|invite your guests|ask (?:your )?guests|get more reviews|request(?:ing)? reviews|reminder to review|review (?:your|the) (?:booking|reservation|policy|policies|listing|details|payout|invoice|rates?|terms)|weekly|monthly|summary|digest|performance|insights|report)\b/i;
+const REVIEW_BODY = /\b(?:left (?:you )?a (?:\d-star )?review|wrote (?:you )?a review|has reviewed|new review|guest review|rated (?:your|their) stay|review score|overall (?:score|rating))\b/i;
+const OUT_OF_10 = { 'Booking.com': true, Agoda: true };
+
+function reviewScore(text, platform) {
+    let m = text.match(/\b(\d{1,2}(?:\.\d)?)\s*(?:\/|out of)\s*(5|10)\b/i);
+    if (m && +m[1] <= +m[2]) return { rating: +m[1], outOf: +m[2] };
+    m = text.match(/\b([1-5])[- ]?stars?\b/i) || text.match(/\brated (?:your|their|you|us)?\s*(?:stay|property|hotel)?\s*(?:a |with )?([1-5])\b/i);
+    if (m) return { rating: +m[1], outOf: 5 };
+    m = text.match(/\b(?:review score|overall score|overall rating|guest score|score|rating)\s*(?:of|:|-|is)?\s*(\d{1,2}(?:\.\d)?)\b/i);
+    if (m) {
+        const r = +m[1];
+        const outOf = r > 5 || OUT_OF_10[platform] ? 10 : 5;
+        if (r > 0 && r <= outOf) return { rating: r, outOf };
+    }
+    const stars = (text.match(/★/g) || []).length;
+    if (stars >= 1 && stars <= 5) {
+        const empty = (text.match(/☆/g) || []).length;
+        if (stars + empty === 5 || empty === 0) return { rating: stars, outOf: 5 };
+    }
+    return { rating: null, outOf: OUT_OF_10[platform] ? 10 : 5 };
+}
+
+function genericReview(e, b) {
+    const s = String(e.subject || '');
+    const isNotice = REVIEW_SUBJECT.test(s) || (!s.trim() || /\breview|\brating|feedback/i.test(s)) && REVIEW_BODY.test(b.slice(0, 1500));
+    if (!isNotice || NOT_A_REVIEW.test(s)) return null;
+    const platform = e.platform && e.platform !== 'Other' ? e.platform : 'Other';
+    // Look for the score in the subject first, then in the top part of the email (before footers)
+    const top = b.slice(0, 2500);
+    let sc = reviewScore(s, platform);
+    if (sc.rating == null) sc = reviewScore(top, platform);
+    const who = (s.match(/^(.{2,60}?) (?:left|wrote|posted|gave|has (?:left|reviewed)|reviewed|rated)\b/i) || top.match(/\b([A-Z][\p{L}.'-]+(?: [A-Z][\p{L}.'-]+){0,2}) (?:left|wrote|posted|has left|reviewed|rated)\b/u) || [])[1] || '';
+    const guestName = /^(?:a|an|your|new|the|one of your|a recent|someone|guest|customer)\b/i.test(who) ? '' : title(who.replace(/^(?:guest|customer)\s+/i, ''));
+    const quoted = (top.match(/[“"]([^”"]{15,1200})[”"]/) || [])[1] || '';
+    const said = quoted || (top.match(/\b(?:review|comment|feedback|said|wrote)s?\s*[:\-]\s*(.{15,800}?)(?:\s+(?:Reply|Respond|Read|View|See|Manage|Open)\b|$)/i) || [])[1] || '';
+    const otaRef = (top.match(/\b(?:booking|reservation|confirmation)\s*(?:id|number|no\.?|#)\s*:?\s*([A-Z]{0,3}\d{6,})/i) || [])[1] || '';
+    const text = said.trim();
+    return { type: 'review', platform, otaRef, guestName, rating: sc.rating, outOf: sc.outOf,
+        title: s.slice(0, 200), text, reviewDate: e.date, needsCheck: sc.rating == null && !text };
+}
+
 function parseOtaEmail(e) {
     const b = bodyOf(e);
     const p = e.platform;
-    if (p === 'MakeMyTrip') return mmt(e, b) || mmtIssue(e, b);
-    if (p === 'Booking.com') return bdc(e, b);
-    if (p === 'Agoda') return agoda(e, b);
-    if (p === 'Airbnb') return airbnb(e, b);
-    return null;
+    let r = null;
+    if (p === 'MakeMyTrip') r = mmt(e, b) || mmtIssue(e, b);
+    else if (p === 'Booking.com') r = bdc(e, b);
+    else if (p === 'Agoda') r = agoda(e, b);
+    else if (p === 'Airbnb') r = airbnb(e, b);
+    return r || genericReview(e, b);
 }
 
 // Subject-based kind for the email list (replaces the old guess)
 function kindFromSubject(platform, subject = '') {
     const s = subject;
-    if (/left a \d-star review|wrote you a review|Hotel Stay Issues/i.test(s)) return 'review';
+    if (/left a \d-star review|wrote you a review|Hotel Stay Issues/i.test(s) || (REVIEW_SUBJECT.test(s) && !NOT_A_REVIEW.test(s))) return 'review';
     if (/^Cancellation received|Cancelled booking!|- CANCELLED|^(Reservation|Booking) .*cancell?ed|^Canceled:/i.test(s)) return 'cancellation';
     if (/would like to cancel for free/i.test(s)) return 'cancellation';
     if (/^New Booking Received|New booking!|New last-minute booking|- CONFIRMED|^Reservation confirmed/i.test(s)) return 'booking';
@@ -200,4 +248,4 @@ function kindFromSubject(platform, subject = '') {
     return 'other';
 }
 
-module.exports = { parseOtaEmail, kindFromSubject, bodyOf, parseDate, nearYear, splitName };
+module.exports = { REVIEW_SUBJECT, NOT_A_REVIEW, genericReview, reviewScore, parseOtaEmail, kindFromSubject, bodyOf, parseDate, nearYear, splitName };

@@ -4,7 +4,7 @@ const Room = require('../models/Room');
 const MailLink = require('../models/MailLink');
 const OtaEmail = require('../models/OtaEmail');
 const { parseOtaEmail, kindFromSubject, splitName } = require('./otaParsers');
-const { saveReview } = require('./reviews');
+const { saveReview, reviewAge } = require('./reviews');
 
 const istToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 const istDay = d => new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -167,7 +167,7 @@ async function fillDetails(p, email, io) {
     return { result: 'details filled', booking: b._id };
 }
 
-async function processEmail(email, io, { backfill = false } = {}) {
+async function processEmail(email, io, { backfill = false, quiet = false } = {}) {
     const p = parseOtaEmail(email);
     let out = { result: 'not a booking or review email' };
     if (p) {
@@ -178,13 +178,13 @@ async function processEmail(email, io, { backfill = false } = {}) {
             if (b) { b.set('otaImport.cancelRequested', true); b.set('otaImport.note', 'Guest asked Booking.com for a free cancellation: reply in the extranet within 12 hours.'); await b.save(); }
             out = { result: b ? 'cancel request flagged' : 'cancel request: booking not in front desk' };
         } else if (p.type === 'review') {
-            const old = (Date.now() - new Date(p.reviewDate || email.date).getTime()) > 7 * 86400000;
+            const age = reviewAge(p.reviewDate || email.date);
             const rev = await saveReview({
                 platform: p.platform, otaRef: p.otaRef || '', guestName: p.guestName || '', rating: p.rating, outOf: p.outOf,
                 title: p.title || '', text: p.text || '', reviewDate: p.reviewDate || email.date, sourceEmail: String(email._id),
-                complaint: !!p.complaint, stayDates: p.stayDates || ''
-            }, io, { quiet: old, oldNote: old ? 'Older than 7 days when the software first read it.' : '' });
-            out = { result: rev.negative ? 'negative review saved' : 'review saved', review: rev._id };
+                complaint: !!p.complaint, stayDates: p.stayDates || '', needsCheck: !!p.needsCheck
+            }, io, { quiet: age.quiet || quiet, oldNote: age.oldNote || '' });
+            out = { result: rev.negative ? 'negative review saved' : rev.needsCheck ? 'review to check saved' : 'review saved', review: rev._id };
         } else out = { result: p.type };
     }
     email.kind = kindFromSubject(email.platform, email.subject);
@@ -213,4 +213,23 @@ async function processPending(io, { backfill = false, all = false } = {}) {
     return tally;
 }
 
-module.exports = { processEmail, processPending, importBooking, roomFor, PLACEHOLDER_PHONE };
+// Emails already read before review notices from every platform were understood: read the recent ones again,
+// review notices only. Quiet: they show in Guest Reviews without one alarm email each.
+const MISSED = ['not a booking or review email', 'review', 'other'];
+async function reprocessMissedReviews(io, { days = 45 } = {}) {
+    const since = new Date(Date.now() - Math.min(Number(days) || 45, 90) * 86400000);
+    const list = await OtaEmail.find({ date: { $gte: since }, processed: true, 'result.result': { $in: MISSED } }).sort({ date: 1 }).allowDiskUse(true);
+    const tally = { checked: 0, reviews: 0, negative: 0, toCheck: 0 };
+    for (const e of list) {
+        // Only emails whose subject talks about a review, rating, feedback or a stay complaint
+        if (!/review|rating|rated|feedback|stay issues/i.test(e.subject || '')) continue;
+        tally.checked++;
+        try {
+            const r = await processEmail(e, io, { quiet: true });
+            if (r.review) { tally.reviews++; if (r.result === 'negative review saved') tally.negative++; if (r.result === 'review to check saved') tally.toCheck++; }
+        } catch (err) { e.error = err.message.slice(0, 300); await e.save(); }
+    }
+    return tally;
+}
+
+module.exports = { reprocessMissedReviews, processEmail, processPending, importBooking, roomFor, PLACEHOLDER_PHONE };
