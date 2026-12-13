@@ -29,6 +29,7 @@ const ReviewCard = ({ r, onChanged }) => {
   const left = hoursLeft(r.dueAt);
   const open = r.negative && r.status !== 'Closed';
   const toCheck = r.needsCheck && !r.negative && r.status !== 'Closed';
+  const mmtLive = ['MakeMyTrip', 'Goibibo'].includes(r.platform) && (open || toCheck) && left !== null && left > 0;
   const overdue = open && left !== null && left < 0;
 
   const save = async () => {
@@ -47,6 +48,7 @@ const ReviewCard = ({ r, onChanged }) => {
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-black uppercase bg-slate-100 px-2 py-0.5 rounded">{r.platform}</span>
             {r.rating ? <span className={`text-sm font-black flex items-center gap-1 ${r.negative ? 'text-rose-600' : 'text-emerald-600'}`}><Star size={14} />{r.rating}/{r.outOf}</span> : null}
+            {mmtLive && <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-rose-700 text-white animate-pulse">MMT: {left}h left before it can't be changed</span>}
             {toCheck && <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-amber-400 text-slate-900">Check this review</span>}
             {r.negative && <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded ${STATUS_CLS[r.status] || 'bg-slate-500 text-white'}`}>{r.status}</span>}
             {overdue && <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-rose-900 text-white">Overdue {Math.abs(left)}h</span>}
@@ -208,6 +210,12 @@ const GuestReviews = () => {
           <div><p className="font-black text-lg">{sum.openNegative} negative review{sum.openNegative > 1 ? 's' : ''} need action</p><p className="text-sm opacity-90">{sum.overdue ? `${sum.overdue} past the 24-hour limit. ` : ''}Call the guest, record what happened, fix it, then reply on the platform.</p></div>
         </div>
       ) : sum && sum.toCheck > 0 ? null : sum && <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg p-3 font-bold text-sm flex items-center gap-2"><CheckCircle2 size={18} />No open negative reviews.</div>}
+      {sum && sum.mmtUrgent > 0 && (
+        <div className="bg-rose-800 text-white rounded-lg p-4 flex items-center gap-3"><AlertTriangle size={28} className="shrink-0" />
+          <div><p className="font-black text-lg">{sum.mmtUrgent} MakeMyTrip review{sum.mmtUrgent > 1 ? 's' : ''}: act today</p>
+            <p className="text-sm opacity-90">MMT reviews can't be changed after 1 day. {sum.mmtItems.map(r => `${r.guestName || 'guest'}${r.rating ? ` ${r.rating}/${r.outOf}` : ''}: ${Math.max(0, Math.round((new Date(r.dueAt) - Date.now()) / 3600000))}h left`).join(' · ')}</p></div>
+        </div>
+      )}
       {sum && sum.toCheck > 0 && (
         <div className="bg-amber-100 border border-amber-300 text-amber-900 rounded-lg p-3 font-bold text-sm flex items-center gap-2"><HelpCircle size={18} className="shrink-0" />
           {sum.toCheck} review{sum.toCheck > 1 ? 's' : ''} came in without a score or text. Open the platform, read {sum.toCheck > 1 ? 'them' : 'it'} and mark negative or fine.</div>

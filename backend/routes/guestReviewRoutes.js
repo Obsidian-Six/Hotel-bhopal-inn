@@ -11,11 +11,14 @@ router.get('/summary', staffOrIntegration, async (req, res) => {
     const q = { negative: true, status: { $ne: 'Closed' } };
     const [count, open, toCheck] = await Promise.all([
         GuestReview.countDocuments(q),
-        GuestReview.find(q).sort({ reviewDate: -1 }).limit(20).select('platform guestName rating outOf status dueAt reviewDate flags'),
+        GuestReview.find(q).sort({ dueAt: 1 }).limit(20).select('platform guestName rating outOf status dueAt reviewDate flags'),
         GuestReview.countDocuments({ needsCheck: true, negative: false, status: { $ne: 'Closed' } })
     ]);
     const overdue = await GuestReview.countDocuments({ ...q, dueAt: { $lt: new Date() } });
-    res.json({ openNegative: count, overdue, toCheck, items: open });
+    // MakeMyTrip/Goibibo reviews still inside their 1-day window (bad or not yet read)
+    const mmt = await GuestReview.find({ platform: { $in: ['MakeMyTrip', 'Goibibo'] }, status: { $ne: 'Closed' }, $or: [{ negative: true }, { needsCheck: true }], dueAt: { $gt: new Date() } })
+        .sort({ dueAt: 1 }).limit(10).select('platform guestName rating outOf dueAt needsCheck');
+    res.json({ openNegative: count, overdue, toCheck, mmtUrgent: mmt.length, mmtItems: mmt, items: open });
 });
 
 // Where reviews come from and whether each source is working (shown at the top of Guest Reviews)
@@ -60,8 +63,14 @@ router.get('/', protect, admin, async (req, res) => {
     else if (req.query.filter === 'negative') q.negative = true;
     else if (req.query.filter === 'positive') q.negative = false;
     if (req.query.platform) q.platform = req.query.platform;
-    const list = await GuestReview.find(q).sort({ reviewDate: -1 }).limit(Math.min(Number(req.query.limit) || 100, 300))
+    // Needs action: MakeMyTrip/Goibibo first (1-day limit), then the closest deadline
+    let list = await GuestReview.find(q).sort(req.query.filter === 'open' ? { dueAt: 1 } : { reviewDate: -1 }).limit(Math.min(Number(req.query.limit) || 100, 300))
         .populate({ path: 'booking', select: 'guestDetails checkInDate checkOutDate roomUnit source otaReferenceId', populate: { path: 'roomUnit', select: 'roomNumber' } });
+    if (req.query.filter === 'open') {
+        const { isUrgent } = require('../utils/reviews');
+        const live = r => isUrgent(r.platform) && r.dueAt && r.dueAt.getTime() > Date.now();
+        list = [...list.filter(live), ...list.filter(r => !live(r))];
+    }
     res.json(list);
 });
 
@@ -110,7 +119,7 @@ router.put('/:id/negative', protect, admin, async (req, res) => {
     rev.negative = !!req.body.negative;
     rev.needsCheck = false;
     if (!rev.negative) rev.status = 'Closed';
-    else if (wasToCheck) { rev.status = 'Open'; rev.dueAt = new Date(Date.now() + 24 * 3600000); }
+    else if (wasToCheck) { rev.status = 'Open'; if (!require('../utils/reviews').isUrgent(rev.platform)) rev.dueAt = new Date(Date.now() + 24 * 3600000); }
     else if (rev.status === 'Closed') { rev.status = 'Open'; rev.dueAt = new Date(Date.now() + 24 * 3600000); }
     rev.actions.push({ step: 'Note', note: rev.negative ? 'Marked as negative' : 'Marked as not negative', by: req.user ? `${req.user.firstName} ${req.user.lastName}`.trim() : '' });
     await rev.save();

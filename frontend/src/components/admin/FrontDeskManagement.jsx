@@ -1881,6 +1881,11 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
       </div>
 
       {/* Red banner: negative OTA reviews waiting for action */}
+      {reviewAlert && reviewAlert.mmtUrgent > 0 && (
+        <div className="mb-3 bg-rose-800 text-white rounded-lg p-3 text-sm font-black">
+          {reviewAlert.mmtUrgent} MakeMyTrip review{reviewAlert.mmtUrgent > 1 ? 's' : ''} can still be changed today: {reviewAlert.mmtItems.map(r => `${r.guestName || 'guest'} (${Math.max(0, Math.round((new Date(r.dueAt) - Date.now()) / 3600000))}h left)`).join(', ')}. Open Guest Reviews now.
+        </div>
+      )}
       {reviewAlert && reviewAlert.openNegative > 0 && (
         <div className="bg-rose-600 text-white rounded-lg shadow p-3 sm:p-4 flex items-center gap-3">
           <AlertTriangle size={26} className="shrink-0" />
