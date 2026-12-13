@@ -39,13 +39,6 @@ export const bookingComNoShowState = (b, today = todayIST()) => {
   return cin < today ? 'due' : 'today';
 };
 
-// When the automatic no-show rule would close it: start of check-in day (India) + hours
-export const noShowDueAt = (b, hours = 40) => {
-  const cin = istDay(b?.checkInDate);
-  if (!cin) return null;
-  return new Date(new Date(`${cin}T00:00:00+05:30`).getTime() + hours * 3600000);
-};
-
 // The day view: what the desk handles on one day.
 //  arrivals   – check-in on that day (not cancelled)
 //  departures – checkout on that day (not cancelled)
