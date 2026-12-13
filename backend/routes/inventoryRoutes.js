@@ -5,6 +5,7 @@ const RoomUnit = require('../models/RoomUnit');
 const Room = require('../models/Room');
 const Booking = require('../models/Booking');
 const DailyInventory = require('../models/DailyInventory');
+const { searchStay, quoteStay, calendar } = require('../utils/bookingEngine');
 
 // Get extranet calendar data
 router.get('/calendar', protect, admin, async (req, res) => {
@@ -257,84 +258,46 @@ router.post('/bulk-edit', protect, admin, async (req, res) => {
     }
 });
 
-// Calculate price for a date range
+// Website booking engine (public): every room type for a stay with live free rooms and prices.
+router.get('/public/search', async (req, res) => {
+    try {
+        const { checkIn, checkOut, adults, children } = req.query;
+        const out = await searchStay({ checkIn, checkOut, adults, children });
+        if (out.error) return res.status(400).json({ message: out.error });
+        res.set('Cache-Control', 'no-store');
+        res.json(out);
+    } catch (err) {
+        console.error('Public search error:', err.message);
+        res.status(500).json({ message: 'Could not load rooms right now' });
+    }
+});
+
+// Website (public): lowest price and free rooms per night for the next days.
+router.get('/public/calendar', async (req, res) => {
+    try {
+        res.set('Cache-Control', 'no-store');
+        res.json(await calendar(req.query.from, req.query.days));
+    } catch (err) {
+        console.error('Public calendar error:', err.message);
+        res.status(500).json({ message: 'Could not load availability right now' });
+    }
+});
+
+// Calculate price for a date range (older callers). Uses the same live numbers as the booking engine.
 router.post('/calculate-price', async (req, res) => {
     try {
         const { roomCategory, checkInDate, checkOutDate } = req.body;
-        
         if (!roomCategory || !checkInDate || !checkOutDate) {
             return res.status(400).json({ message: 'Missing required fields' });
         }
-
-        const room = await Room.findById(roomCategory);
-        if (!room) return res.status(404).json({ message: 'Room not found' });
-
-        const start = new Date(checkInDate);
-        const end = new Date(checkOutDate);
-
-        // Fetch overrides using UTC boundaries
-        const overrides = await DailyInventory.find({
-            roomCategory: roomCategory,
-            date: { $gte: start, $lt: end } // Dates are stored as UTC midnight
+        const q = await quoteStay({
+            roomCategory,
+            checkIn: String(checkInDate).slice(0, 10),
+            checkOut: String(checkOutDate).slice(0, 10),
+            plan: 'EP', adults: 2, children: 0,
         });
-
-        const unitCount = await RoomUnit.countDocuments({ category: roomCategory });
-        
-        let totalPrice = 0;
-        let currentDate = new Date(start);
-        let isAvailable = true;
-        let minAvailable = Infinity;
-
-        // Loop through each night using UTC
-        while (currentDate < end) {
-            const dateStr = currentDate.toISOString().split('T')[0];
-            const override = overrides.find(o => new Date(o.date).toISOString().split('T')[0] === dateStr);
-            
-            if (override && override.price !== null) {
-                totalPrice += override.price;
-            } else {
-                totalPrice += room.details.startingPrice;
-            }
-
-            // Availability Check
-            // Priority: 1. DailyInventory.roomsToSell, 2. Room.details.noOfRooms, 3. Physical RoomUnit count
-            let capacity = 10; // Extreme fallback
-            if (override?.roomsToSell !== null && override?.roomsToSell !== undefined) {
-                capacity = override.roomsToSell;
-            } else if (room.details?.noOfRooms > 0) {
-                capacity = room.details.noOfRooms;
-            } else {
-                capacity = unitCount || 10;
-            }
-
-            const blocked = override?.blockedCount || 0;
-            
-            // Dynamic Booking Calculation (Sync with Booking collection)
-            const bookedCount = await Booking.countDocuments({
-                roomCategory: roomCategory,
-                status: { $ne: 'Cancelled' },
-                checkInDate: { $lte: currentDate },
-                checkOutDate: { $gt: currentDate }
-            });
-            
-            const booked = Math.max(override?.bookingsCount || 0, bookedCount);
-            
-            const available = capacity - booked - blocked;
-            
-            if (available < minAvailable) minAvailable = available;
-            if (available <= 0 || (override && override.status === 'Closed')) {
-                isAvailable = false;
-            }
-            
-            currentDate.setUTCDate(currentDate.getUTCDate() + 1);
-        }
-
-        res.json({ 
-            totalPrice, 
-            nights: Math.round((end - start) / (1000 * 60 * 60 * 24)),
-            isAvailable,
-            minAvailable: minAvailable === Infinity ? (room.details?.noOfRooms || unitCount || 10) : minAvailable
-        });
+        if (q.error) return res.status(400).json({ message: q.error });
+        res.json({ totalPrice: q.roomRate, nights: q.nights, isAvailable: q.available, minAvailable: q.roomsLeft });
     } catch (err) {
         res.status(500).json({ message: err.message });
     }

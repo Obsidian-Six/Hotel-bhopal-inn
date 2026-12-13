@@ -13,6 +13,7 @@ const Contact = lazy(() => import('@/pages/Contact'))
 const Offers = lazy(() => import('@/pages/Offers'))
 const FAQ = lazy(() => import('@/pages/FAQ'))
 const Booking = lazy(() => import('@/pages/Booking'))
+const BookingConfirmed = lazy(() => import('@/pages/BookingConfirmed'))
 const MyBookings = lazy(() => import('@/pages/MyBookings'))
 const Banquet = lazy(() => import('@/pages/Banquet'))
 const Gallery = lazy(() => import('@/pages/Gallery'))
@@ -82,6 +83,7 @@ function App() {
             <Route path="/about" element={<About />} />
             <Route path="/contact" element={<Contact />} />
             <Route path="/booking" element={<Booking />} />
+            <Route path="/booking/confirmed" element={<BookingConfirmed />} />
             <Route path="/my-bookings" element={<MyBookings />} />
             <Route path="/menu" element={<FoodMenu />} />
             <Route 

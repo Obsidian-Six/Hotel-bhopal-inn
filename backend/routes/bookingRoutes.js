@@ -15,6 +15,7 @@ const istYmd = d => new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Ko
 const staffEarliestDay = () => istYmd(Date.now() - STAFF_BACK_DAYS * 86400000);
 const Transaction = require('../models/Transaction');
 const { markNoShow, NOT_ARRIVED } = require('../utils/noShow');
+const { quoteStay } = require('../utils/bookingEngine');
 const { encrypt, decrypt } = require('../utils/crypto');
 const axios = require('axios');
 const crypto = require('crypto');
@@ -152,57 +153,143 @@ router.get('/front-desk/ops-inventory', staffOrIntegration, async (req, res) => 
     }
 });
 
-// POST: Create New Booking (Website / App)
+// POST: Create New Booking (Website)
+// Public route. The server works out the price and checks live availability itself;
+// amounts sent by the browser are ignored, and nobody can mark their own booking as paid.
+// Money is only recorded by staff, or by a PhonePe payment the server has verified.
 router.post('/', async (req, res) => {
     try {
-        const { user, guestDetails, roomCategory, checkInDate, checkOutDate, financials, source } = req.body;
+        const { guestDetails: gd = {}, roomCategory, checkInDate, checkOutDate } = req.body || {};
+        const plan = String(req.body?.plan || gd.plan || 'EP');
+        const occ = gd.occupancy || {};
+        const payOnline = req.body?.paymentMethod === 'PhonePe' || req.body?.financials?.paymentMode === 'Pending';
 
-        // Public route: nobody can mark their own booking as paid. Money is only
-        // recorded by staff, or by a PhonePe payment the server has verified.
-        const f = financials || {};
-        const totalAmount = Math.max(0, Number(f.totalAmount) || 0);
-        const safeFinancials = {
-            roomTariff: Number(f.roomTariff) || 0,
-            extraCharges: Array.isArray(f.extraCharges) ? f.extraCharges.map(c => ({
-                description: String(c?.description || ''),
-                amount: Number(c?.amount) || 0,
-                source: String(c?.source || 'Booking')
-            })) : [],
-            totalAmount,
-            amountPaid: 0,
-            balance: totalAmount,
-            paymentHistory: [],
-            paymentMode: f.paymentMode === 'Pay at Hotel' ? 'Pay at Hotel' : 'Pending'
-        };
+        const clean = (v, max = 80) => String(v ?? '').replace(/[<>]/g, '').trim().slice(0, max);
+        const firstName = clean(gd.firstName, 60);
+        const lastName = clean(gd.lastName, 60) || '-';
+        const phone = clean(gd.phone, 20).replace(/[^\d+\- ]/g, '');
+        const email = clean(gd.email, 120);
+        if (!firstName) return res.status(400).json({ message: 'Please enter your name.' });
+        if (phone.replace(/\D/g, '').length < 10) return res.status(400).json({ message: 'Please enter a valid mobile number.' });
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ message: 'Please enter a valid email address.' });
+        if (!mongoose.Types.ObjectId.isValid(String(roomCategory || ''))) return res.status(400).json({ message: 'Please choose a room.' });
+
+        const q = await quoteStay({
+            roomCategory: String(roomCategory),
+            checkIn: String(checkInDate || '').slice(0, 10),
+            checkOut: String(checkOutDate || '').slice(0, 10),
+            plan,
+            adults: occ.adults ?? gd.adults,
+            children: occ.children ?? gd.children,
+        });
+        if (q.error) return res.status(400).json({ message: q.error });
+        if (!q.available) {
+            return res.status(409).json({ soldOut: true, message: `Sorry, ${q.room.title} just sold out for these dates. Please pick another room or date.` });
+        }
+
+        // Only a signed-in guest's own account can be linked to the booking.
+        let userId = null;
+        const auth = req.headers.authorization || '';
+        if (auth.startsWith('Bearer ')) {
+            try {
+                const decoded = jwt.verify(auth.slice(7), process.env.JWT_SECRET);
+                if (decoded?.id && mongoose.Types.ObjectId.isValid(String(decoded.id))) userId = decoded.id;
+            } catch (e) { /* not signed in: guest booking */ }
+        }
+
+        const extraCharges = [];
+        if (q.extraPersons > 0) {
+            const parts = [];
+            if (q.extraAdults) parts.push(`${q.extraAdults} extra adult`);
+            if (q.children) parts.push(`${q.children} child`);
+            extraCharges.push({ description: `Extra persons (${parts.join(', ')}) x ${q.nights} night${q.nights > 1 ? 's' : ''}`, amount: q.extraPersons, source: 'Booking' });
+        }
+        const occupancyNote = `${q.adults} adult${q.adults > 1 ? 's' : ''}${q.children ? `, ${q.children} child` : ''}${q.infants ? `, ${q.infants} infant` : ''}`;
+        const requests = clean(gd.specialRequests, 500);
 
         const booking = new Booking({
-            user,
-            guestDetails,
-            roomCategory,
-            checkInDate,
-            checkOutDate,
-            financials: safeFinancials,
-            source: source || 'Website',
-            status: 'Confirmed'
+            user: userId,
+            guestDetails: {
+                title: clean(gd.title, 10),
+                firstName, lastName, phone, email,
+                adults: q.adults,
+                children: q.children,
+                specialRequests: [requests, `Website: ${q.planLabel}, ${occupancyNote}`].filter(Boolean).join(' | '),
+            },
+            roomCategory: q.room._id,
+            checkInDate: new Date(`${q.nightly[0].date}T00:00:00.000Z`),
+            checkOutDate: new Date(`${String(checkOutDate).slice(0, 10)}T00:00:00.000Z`),
+            roomPlan: q.plan,
+            bookingType: 'Online',
+            numberOfRooms: 1,
+            financials: {
+                roomTariff: q.roomTotal,
+                extraCharges,
+                totalAmount: q.total,
+                amountPaid: 0,
+                balance: q.total,
+                paymentHistory: [],
+                paymentMode: payOnline ? 'Pending' : 'Pay at Hotel'
+            },
+            source: 'Website',
+            status: 'Confirmed',
+            publicToken: crypto.randomBytes(18).toString('hex')
         });
 
         await booking.save();
 
-        // Update Inventory
-        const start = new Date(checkInDate);
-        const end = new Date(checkOutDate);
-        for (let d = new Date(start); d < end; d.setUTCDate(d.getUTCDate() + 1)) {
-            const dateStr = d.toISOString().split('T')[0];
+        // Kept for the older Inventory Calendar counters.
+        for (const n of q.nightly) {
             await DailyInventory.findOneAndUpdate(
-                { roomCategory, date: new Date(dateStr) },
+                { roomCategory: q.room._id, date: new Date(`${n.date}T00:00:00.000Z`) },
                 { $inc: { bookingsCount: 1 } },
                 { upsert: true }
             );
         }
 
-        res.status(201).json(booking);
+        const io = req.app.get('socketio');
+        if (io) io.emit('booking_updated', { type: 'website', bookingId: booking._id });
+
+        const out = booking.toObject();
+        res.status(201).json(out);
     } catch (err) {
-        res.status(400).json({ message: err.message });
+        console.error('Website booking error:', err.message);
+        res.status(400).json({ message: 'Could not save the booking. Please try again or call us.' });
+    }
+});
+
+// GET: Website booking confirmation (public, needs the booking's own key from the confirmation link)
+router.get('/public/:id', async (req, res) => {
+    try {
+        const id = String(req.params.id || '');
+        const t = String(req.query.t || '');
+        if (!mongoose.Types.ObjectId.isValid(id) || t.length < 20) return res.status(404).json({ message: 'Booking not found' });
+        const b = await Booking.findById(id).select('+publicToken').populate('roomCategory', 'title images').lean();
+        const a = Buffer.from(String(b?.publicToken || ''));
+        const bb = Buffer.from(t);
+        if (!b || a.length !== bb.length || !crypto.timingSafeEqual(a, bb)) return res.status(404).json({ message: 'Booking not found' });
+        const f = b.financials || {};
+        const lastOrder = (f.phonepeOrders || []).slice(-1)[0];
+        res.set('Cache-Control', 'no-store');
+        res.json({
+            ref: String(b._id).slice(-8).toUpperCase(),
+            status: b.status,
+            guest: `${b.guestDetails?.firstName || ''} ${b.guestDetails?.lastName && b.guestDetails.lastName !== '-' ? b.guestDetails.lastName : ''}`.trim(),
+            room: b.roomCategory?.title || '',
+            image: b.roomCategory?.images?.[0] || '',
+            checkIn: new Date(b.checkInDate).toISOString().slice(0, 10),
+            checkOut: new Date(b.checkOutDate).toISOString().slice(0, 10),
+            plan: b.roomPlan,
+            adults: b.guestDetails?.adults,
+            children: b.guestDetails?.children,
+            total: Number(f.totalAmount) || 0,
+            paid: Number(f.amountPaid) || 0,
+            balance: Number(f.balance) || 0,
+            paymentMode: f.paymentMode || '',
+            onlineState: lastOrder ? lastOrder.state : null,
+        });
+    } catch (err) {
+        res.status(404).json({ message: 'Booking not found' });
     }
 });
 
@@ -1555,17 +1642,21 @@ const handlePhonePeRedirect = async (req, res) => {
         if (!mongoose.Types.ObjectId.isValid(bookingId)) {
             return res.redirect(`${front}/my-bookings?payment=notfound`);
         }
-        const booking = await Booking.findById(bookingId);
+        const booking = await Booking.findById(bookingId).select('+publicToken');
         if (!booking) {
             return res.redirect(`${front}/my-bookings?payment=notfound`);
         }
+        // Website bookings go back to their own confirmation page (works without signing in).
+        const done = st => booking.publicToken
+            ? `${front}/booking/confirmed?id=${booking._id}&t=${booking.publicToken}&paymentStatus=${st}`
+            : `${front}/my-bookings?paymentStatus=${st}`;
 
         const order = (booking.financials.phonepeOrders || []).find(o => o.merchantOrderId === merchantOrderId);
         if (!order || !phonepeClient) {
-            return res.redirect(`${front}/my-bookings?paymentStatus=failed`);
+            return res.redirect(done('failed'));
         }
         if (order.credited) {
-            return res.redirect(`${front}/my-bookings?paymentStatus=success`);
+            return res.redirect(done('success'));
         }
 
         const response = await phonepeClient.getOrderStatus(merchantOrderId);
@@ -1583,7 +1674,7 @@ const handlePhonePeRedirect = async (req, res) => {
                 { new: true }
             );
             if (!claimed) {
-                return res.redirect(`${front}/my-bookings?paymentStatus=success`);
+                return res.redirect(done('success'));
             }
 
             const amountPaid = paidPaise / 100;
@@ -1623,7 +1714,7 @@ const handlePhonePeRedirect = async (req, res) => {
                 console.warn('Notification failed during PhonePe SDK redirect', nErr.message);
             }
 
-            return res.redirect(`${front}/my-bookings?paymentStatus=success`);
+            return res.redirect(done('success'));
         }
 
         if (state === 'FAILED' || (state === 'COMPLETED' && paidPaise !== expectedPaise)) {
@@ -1631,11 +1722,11 @@ const handlePhonePeRedirect = async (req, res) => {
                 { _id: booking._id, 'financials.phonepeOrders.merchantOrderId': merchantOrderId },
                 { $set: { 'financials.phonepeOrders.$.state': 'FAILED', 'financials.paymentMode': 'Online (PhonePe - Failed)' } }
             );
-            return res.redirect(`${front}/my-bookings?paymentStatus=failed`);
+            return res.redirect(done('failed'));
         }
 
         // Still PENDING at PhonePe: nothing is credited yet.
-        return res.redirect(`${front}/my-bookings?paymentStatus=pending`);
+        return res.redirect(done('pending'));
     } catch (err) {
         console.error("PhonePe SDK Redirect Handler Error:", err.message);
         return res.redirect(`${front}/my-bookings?paymentStatus=error`);
