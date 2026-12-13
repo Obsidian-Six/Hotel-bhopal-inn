@@ -1,4 +1,5 @@
 // Decide if a review is negative, save it, link it to the booking, and raise the alarm.
+// Age rule (see reviewAge): under 7 days old → alarm email; 7 to 45 days → open in the tab, no email; older → saved closed.
 const nodemailer = require('nodemailer');
 const GuestReview = require('../models/GuestReview');
 const Booking = require('../models/Booking');
@@ -43,6 +44,16 @@ const mailer = () => {
     return transporter;
 };
 
+// MakeMyTrip / Goibibo reviews can only be changed within 1 day of being posted, so their clock starts at the review time
+const URGENT = ['MakeMyTrip', 'Goibibo'];
+const isUrgent = platform => URGENT.includes(platform);
+const dueFor = (platform, reviewDate) => {
+    const from = isUrgent(platform) && reviewDate ? Math.min(new Date(reviewDate).getTime() || Date.now(), Date.now()) : Date.now();
+    return new Date(from + 24 * 3600000);
+};
+
+const hoursLeftText = d => { const h = Math.max(0, Math.round((new Date(d) - Date.now()) / 3600000)); return h <= 1 ? 'the next hour' : `${h} hours`; };
+
 const alertNegative = async (rev, io) => {
     if (io) io.emit('review_alert', { id: rev._id, platform: rev.platform, rating: rev.rating, outOf: rev.outOf, guestName: rev.guestName });
     try {
@@ -53,11 +64,14 @@ const alertNegative = async (rev, io) => {
         const b = rev.booking ? await Booking.findById(rev.booking).populate('roomUnit') : null;
         await t.sendMail({
             from: process.env.EMAIL_USER, to,
-            subject: `🔴 Negative ${rev.platform} review${rev.rating ? ` (${rev.rating}/${rev.outOf})` : ''} — ${rev.guestName || 'guest'}: act within 24 hours`,
+            subject: rev.needsCheck && !rev.negative
+                ? `🟠 New ${rev.platform} review — open ${rev.platform} now and read it (can't be changed after ${hoursLeftText(rev.dueAt)})`
+                : `🔴 Negative ${rev.platform} review${rev.rating ? ` (${rev.rating}/${rev.outOf})` : ''} — ${rev.guestName || 'guest'}: act within ${isUrgent(rev.platform) ? hoursLeftText(rev.dueAt) : '24 hours'}`,
             text: [
                 `Platform: ${rev.platform}`, `Guest: ${rev.guestName || '—'}`, rev.rating ? `Score: ${rev.rating}/${rev.outOf}` : '',
                 b ? `Booking: room ${b.roomUnit?.roomNumber || '—'}, ${new Date(b.checkInDate).toDateString()} → ${new Date(b.checkOutDate).toDateString()}, phone ${b.guestDetails?.phone || '—'}` : 'Booking: not matched',
-                `Why flagged: ${rev.flags.join(', ')}`, '', rev.title || '', rev.text || '(no review text in the email)', '',
+                isUrgent(rev.platform) ? `MakeMyTrip reviews can only be changed within 1 day. Deadline: ${new Date(rev.dueAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })} IST.` : '',
+                rev.flags.length ? `Why flagged: ${rev.flags.join(', ')}` : 'MakeMyTrip did not put the score or text in the email: log in to InGo-MMT (or the MMT app) and read it now.', '', rev.title || '', rev.text || '(no review text in the email)', '',
                 'Open Hotel Bhopal Inn admin → Guest Reviews to call the guest and record what was done.'
             ].filter(x => x !== null).join('\n')
         });
@@ -74,16 +88,30 @@ const saveReview = async (data, io, opts = {}) => {
     const existing = await GuestReview.findOne({ ...dupQ, text: data.text || '' });
     if (existing) return existing;
     const { negative, flags } = judge(data);
+    const needsCheck = !negative && !!data.needsCheck;
     const booking = await findBooking(data);
     const rev = await GuestReview.create({
-        ...data, negative, flags, booking: booking ? booking._id : null,
-        status: negative && !opts.oldNote ? 'Open' : 'Closed',
+        ...data, negative, needsCheck, flags, booking: booking ? booking._id : null,
+        status: (negative || needsCheck) && !opts.oldNote ? 'Open' : 'Closed',
         actions: negative && opts.oldNote ? [{ step: 'Closed', note: opts.oldNote, by: 'System' }] : [],
-        dueAt: new Date(Date.now() + 24 * 3600000)
+        dueAt: dueFor(data.platform, data.reviewDate)
     });
-    if (negative && !opts.quiet) await alertNegative(rev, io);
+    // MMT review notices with no score are alarmed too: there is only 1 day to act and we can't tell if it is bad
+    const alarm = negative || (needsCheck && isUrgent(data.platform));
+    // Even on a quiet catch-up, an MMT review still inside its 1-day window raises the alarm
+    const stillChangeable = isUrgent(rev.platform) && rev.dueAt.getTime() > Date.now();
+    if (alarm && rev.status === 'Open' && (!opts.quiet || stillChangeable)) await alertNegative(rev, io);
+    else if (alarm && rev.status === 'Open' && io) io.emit('review_alert', { id: rev._id, platform: rev.platform, rating: rev.rating, outOf: rev.outOf, guestName: rev.guestName });
     else if (io) io.emit('review_new', { id: rev._id });
     return rev;
 };
 
-module.exports = { judge, saveReview, findBooking, BAD_WORDS };
+// How to treat a review by its age when the software first sees it
+const reviewAge = (date) => {
+    const days = (Date.now() - new Date(date || Date.now()).getTime()) / 86400000;
+    if (days > 45) return { quiet: true, oldNote: 'Older than 45 days when the software first read it.' };
+    if (days > 7) return { quiet: true };
+    return {};
+};
+
+module.exports = { isUrgent, dueFor, reviewAge, judge, saveReview, findBooking, BAD_WORDS };

@@ -153,6 +153,8 @@ server.listen(PORT, () => {
     if (process.env.AUTO_CHECKOUT !== 'off') require('./utils/autoCheckout').startAutoCheckout(app);
     // Hotel inbox reader (OTA bookings + reviews). MAIL_SYNC=off disables it.
     if (process.env.MAIL_SYNC !== 'off') require('./utils/mailSync').startMailSync(app);
+    // Google reviews pull every 30 minutes into Guest Reviews (needs GOOGLE_PLACES_API_KEY + GOOGLE_PLACE_ID). GOOGLE_REVIEW_SYNC=off disables.
+    if (process.env.GOOGLE_REVIEW_SYNC !== 'off' && process.env.DEMO_MODE !== 'on') require('./utils/googleReviews').startGoogleReviewSync(app);
     // Paytm payments pull every 30 minutes (needs PAYTM_MID + PAYTM_MERCHANT_KEY). PAYTM_SYNC=off disables it.
     if (process.env.PAYTM_SYNC !== 'off' && process.env.DEMO_MODE !== 'on') require('./utils/paytm').startPaytmSync(app);
     // Demo copy: fill with sample data and reset nightly (DEMO_MODE=on only)

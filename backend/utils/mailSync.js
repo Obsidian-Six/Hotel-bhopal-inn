@@ -13,7 +13,9 @@ const PLATFORMS = [
     ['MakeMyTrip', /makemytrip|goibibo|go-mmt|ingoibibo|mmt\.com/i],
     ['Booking.com', /booking\.com/i],
     ['Agoda', /agoda/i],
-    ['Airbnb', /airbnb/i]
+    ['Airbnb', /airbnb/i],
+    // Google Business Profile review notices (only these Google senders, not all Google mail)
+    ['Google', /businessprofile-noreply@google\.com|google-my-business-noreply@google\.com|business-noreply@google\.com|googlemybusiness-noreply@google\.com|Google Business Profile/i]
 ];
 const MARKETING = /newsletter|emailcampaign|promo|marketing|offers?@|deals?@/i;
 const platformOf = from => { for (const [n, re] of PLATFORMS) if (re.test(from || '')) return n; return null; };
@@ -117,6 +119,52 @@ const syncNow = async ({ io, full = false } = {}) => {
     return out;
 };
 
+// Look back through the inbox for review notices only (all platforms + Google), e.g. ones from before
+// a platform was supported. Booking emails are never pulled in this way (owner's rule: bookings from today only).
+const scanReviewEmails = async ({ days = 30 } = {}) => {
+    const { REVIEW_SUBJECT, NOT_A_REVIEW } = require('./otaParsers');
+    const link = await MailLink.findOne();
+    if (!link || !link.enabled || !link.email || !link.appPassword) throw new Error('The hotel inbox is not linked (Super Admin → Booking Email).');
+    const client = new ImapFlow({ host: 'imap.gmail.com', port: 993, secure: true, auth: { user: link.email, pass: decrypt(link.appPassword) }, logger: false, socketTimeout: 60000 });
+    const out = { scanned: 0, found: 0, saved: 0 };
+    await client.connect();
+    try {
+        const lock = await client.getMailboxLock('[Gmail]/All Mail').catch(() => client.getMailboxLock('INBOX'));
+        try {
+            const since = new Date(Date.now() - Math.min(Math.max(Number(days) || 30, 1), 60) * 86400000);
+            const uids = (await client.search({ since }, { uid: true })) || [];
+            const wanted = [];
+            for (let i = 0; i < uids.length; i += 200) {
+                for await (const m of client.fetch(uids.slice(i, i + 200), { uid: true, envelope: true }, { uid: true })) {
+                    out.scanned++;
+                    const fromAddr = (m.envelope.from || []).map(a => a.address || '').join(',');
+                    const fromName = (m.envelope.from || []).map(a => a.name || '').join(',');
+                    if (!platformOf(fromAddr + ' ' + fromName) || MARKETING.test(fromAddr)) continue;
+                    const subj = m.envelope.subject || '';
+                    const looksLikeReview = /left a \d-star review|wrote you a review|Hotel Stay Issues/i.test(subj) || (REVIEW_SUBJECT.test(subj) && !NOT_A_REVIEW.test(subj));
+                    if (!looksLikeReview) continue;
+                    out.found++;
+                    wanted.push({ uid: m.uid, mid: m.envelope.messageId || `uid-${link.uidValidity}-${m.uid}` });
+                }
+            }
+            for (const { uid, mid } of wanted.slice(-300)) {
+                if (await OtaEmail.exists({ messageId: mid })) continue;
+                const msg = await client.fetchOne(String(uid), { source: true }, { uid: true });
+                if (!msg) continue;
+                const p = await simpleParser(msg.source);
+                const from = p.from?.text || '';
+                const platform = platformOf(from) || 'Other';
+                await OtaEmail.create({
+                    messageId: mid, uid, platform, kind: kindFromSubject(platform, p.subject), from, to: p.to?.text || '',
+                    subject: p.subject || '', date: p.date || new Date(), text: String(p.text || '').slice(0, 30000), html: String(p.html || '').slice(0, 120000)
+                });
+                out.saved++;
+            }
+        } finally { lock.release(); }
+    } finally { try { await client.logout(); } catch (e) { /* ignore */ } }
+    return out;
+};
+
 const testLogin = async (email, password) => {
     const client = new ImapFlow({ host: 'imap.gmail.com', port: 993, secure: true, auth: { user: email, pass: password }, logger: false, socketTimeout: 30000 });
     await client.connect();
@@ -131,8 +179,12 @@ const startMailSync = (app) => {
         .then(() => processPending(app.get('socketio')))
         .then(t => { if (t && Object.keys(t).length && !t.skipped) console.log('[mail] processed', JSON.stringify(t)); })
         .catch(e => console.error('[mail]', e.message));
-    setTimeout(tick, 45 * 1000);
+    // Once after start: read recent emails again for review notices the older version did not understand
+    const catchUp = () => require('./otaImport').reprocessMissedReviews(app.get('socketio'))
+        .then(t => { if (t.checked) console.log('[mail] review catch-up', JSON.stringify(t)); })
+        .catch(e => console.error('[mail] review catch-up', e.message));
+    setTimeout(() => { tick(); setTimeout(catchUp, 60 * 1000); }, 45 * 1000);
     setInterval(tick, 3 * 60 * 1000);
 };
 
-module.exports = { syncNow, testLogin, startMailSync, onNewEmail, platformOf, kindOf };
+module.exports = { scanReviewEmails, syncNow, testLogin, startMailSync, onNewEmail, platformOf, kindOf };

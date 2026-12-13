@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-// OTA guest reviews (MakeMyTrip, Booking.com, Agoda, Airbnb, Google, other). Negative ones get a red flag + action tracker.
+// Guest reviews (MakeMyTrip, Booking.com, Agoda, Airbnb, Google, other). Negative ones get a red flag + action tracker.
 const guestReviewSchema = new mongoose.Schema({
     platform: { type: String, default: 'Other' },
     otaRef: { type: String, default: '' },
@@ -16,7 +16,9 @@ const guestReviewSchema = new mongoose.Schema({
     actions: [{ step: String, note: String, by: String, at: { type: Date, default: Date.now } }],
     dueAt: { type: Date },
     sourceEmail: { type: mongoose.Schema.Types.ObjectId, ref: 'OtaEmail', default: null },
-    complaint: { type: Boolean, default: false },   // OTA complaint ticket (e.g. MMT "Hotel Stay Issues")
+    complaint: { type: Boolean, default: false },
+    needsCheck: { type: Boolean, default: false },  // review notice with no score or text: staff open the platform and decide
+    link: { type: String, default: '' },            // where to read / reply (e.g. Google Maps review page)   // OTA complaint ticket (e.g. MMT "Hotel Stay Issues")
     stayDates: { type: String, default: '' },
     manual: { type: Boolean, default: false },
     addedBy: { type: String, default: '' }
