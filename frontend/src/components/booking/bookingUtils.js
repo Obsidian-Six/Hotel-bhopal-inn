@@ -9,12 +9,11 @@ export const HOTEL_WHATSAPP = '916267276957';
 
 // Reasons to book on the website instead of an OTA. Edit freely.
 export const DIRECT_BENEFITS = [
-  { key: 'fees', title: 'No booking fees', text: 'You pay the hotel directly. No OTA service fee.' },
-  { key: 'payathotel', title: 'Pay at hotel', text: 'Reserve now, pay when you arrive. No card needed.' },
-  { key: 'cancel', title: 'Free cancellation', text: 'Cancel up to 4 days before check-in at no cost.' },
-  { key: 'instant', title: 'Instant confirmation', text: 'Your room is held the moment you book.' },
-  { key: 'whatsapp', title: 'Direct WhatsApp help', text: 'Talk to our front desk, not a call centre.' },
-];
+  { key: 'fees', title: 'No booking fees' },
+  { key: 'instant', title: 'Instant confirmation' },
+  { key: 'cancel', title: 'Free cancellation 4+ days before' },
+  { key: 'payathotel', title: 'Pay at hotel on most dates' },
+]
 
 export const MAX_ADULTS = 3;
 export const MAX_CHILDREN = 2;

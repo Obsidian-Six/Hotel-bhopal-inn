@@ -162,7 +162,7 @@ router.post('/', async (req, res) => {
         const { guestDetails: gd = {}, roomCategory, checkInDate, checkOutDate } = req.body || {};
         const plan = String(req.body?.plan || gd.plan || 'EP');
         const occ = gd.occupancy || {};
-        const payOnline = req.body?.paymentMethod === 'PhonePe' || req.body?.financials?.paymentMode === 'Pending';
+        const payOnline = !(req.body?.paymentMethod === 'Pay at Hotel' || req.body?.financials?.paymentMode === 'Pay at Hotel');
 
         const clean = (v, max = 80) => String(v ?? '').replace(/[<>]/g, '').trim().slice(0, max);
         const firstName = clean(gd.firstName, 60);
@@ -185,6 +185,10 @@ router.post('/', async (req, res) => {
         if (q.error) return res.status(400).json({ message: q.error });
         if (!q.available) {
             return res.status(409).json({ soldOut: true, message: `Sorry, ${q.room.title} just sold out for these dates. Please pick another room or date.` });
+        }
+
+        if (!payOnline && !q.payAtHotel) {
+            return res.status(409).json({ payAtHotelClosed: true, message: `These dates are in high demand, so ${q.room.title} needs online payment to confirm. Please choose Pay now.` });
         }
 
         // Only a signed-in guest's own account can be linked to the booking.

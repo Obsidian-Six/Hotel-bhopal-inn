@@ -29,6 +29,9 @@ const MAX_NIGHTS = 30;
 const MAX_DAYS_AHEAD = 365;
 
 const ACTIVE = ['Pending', 'Confirmed', 'Checked-In'];
+// "Pay at hotel" is offered only while a room type is less than this % booked on every night
+// of the stay. Busier dates are prepaid online only. Change with PAY_AT_HOTEL_MAX_OCCUPANCY in .env.
+const PAY_AT_HOTEL_MAX_OCCUPANCY = Math.min(100, Math.max(0, Number(process.env.PAY_AT_HOTEL_MAX_OCCUPANCY) || 50));
 const DAY = 86400000;
 
 const isYmd = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) && !isNaN(Date.parse(`${s}T00:00:00Z`));
@@ -93,7 +96,7 @@ async function loadInventory(nights, { roomIds } = {}) {
             const booked = stays.filter(s => s.cat === id && s.from <= night && s.to > night).length;
             const free = closed ? 0 : Math.max(0, sellable - booked - blocked - repair);
             const price = o && o.price !== null && o.price !== undefined ? Number(o.price) : Number(room.details?.startingPrice) || 0;
-            row[id] = { price, free, closed, booked };
+            row[id] = { price, free, closed, booked, rooms: physical };
             hotelRooms += physical;
             hotelUsed += booked + blocked + repair;
         }
@@ -103,6 +106,9 @@ async function loadInventory(nights, { roomIds } = {}) {
     }
     return { rooms, grid };
 }
+
+// Pay at hotel only when the room type is under the occupancy limit on every night of the stay.
+const payAtHotelAllowed = (cells) => cells.every(c => c.rooms > 0 && (c.booked / c.rooms) * 100 < PAY_AT_HOTEL_MAX_OCCUPANCY);
 
 function priceStay({ nightly, plan, adults, children }) {
     const n = nightly.length;
@@ -139,6 +145,7 @@ async function searchStay({ checkIn, checkOut, adults, children }) {
         const id = String(room._id);
         const nightly = nights.map(d => ({ date: d, price: grid[d][id].price, free: grid[d][id].free }));
         const roomsLeft = Math.min(...nightly.map(x => x.free));
+        const payAtHotel = roomsLeft > 0 && payAtHotelAllowed(nights.map(d => grid[d][id]));
         const soldOutNights = nightly.filter(x => x.free <= 0).map(x => x.date);
         const plans = Object.keys(PLANS).map(code => ({ code, label: PLANS[code].label, short: PLANS[code].short, ...priceStay({ nightly, plan: code, ...g }) }));
         const cut = Number(room.details?.cutPrice) || 0;
@@ -157,6 +164,7 @@ async function searchStay({ checkIn, checkOut, adults, children }) {
             },
             available: roomsLeft > 0,
             roomsLeft: Math.max(0, roomsLeft),
+            payAtHotel,
             soldOutNights,
             nightly: nightly.map(({ date, price }) => ({ date, price })),
             fromPrice: Math.min(...nightly.map(x => x.price)),
@@ -185,6 +193,7 @@ async function quoteStay({ roomCategory, checkIn, checkOut, plan, adults, childr
         room, plan, planLabel: PLANS[plan].label, ...g,
         nights: nights.length, nightly,
         available: roomsLeft > 0, roomsLeft,
+        payAtHotel: roomsLeft > 0 && payAtHotelAllowed(nights.map(d => grid[d][id])),
         ...priceStay({ nightly, plan, ...g }),
     };
 }
@@ -212,6 +221,6 @@ async function calendar(from, days) {
 }
 
 module.exports = {
-    PLANS, EXTRA_ADULT, CHILD_RATE, MAX_ADULTS, MAX_CHILDREN, MAX_NIGHTS,
+    PLANS, EXTRA_ADULT, PAY_AT_HOTEL_MAX_OCCUPANCY, CHILD_RATE, MAX_ADULTS, MAX_CHILDREN, MAX_NIGHTS,
     checkStay, searchStay, quoteStay, calendar, loadInventory, nightsBetween, todayIST, addDays,
 };
