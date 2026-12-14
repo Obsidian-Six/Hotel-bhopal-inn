@@ -473,7 +473,7 @@ const CheckoutStep = ({ selection, stay, guests, nights, user, onBack, onSoldOut
             </p>
             {showPolicies && (
               <ul className="mt-3 text-[11px] text-ink-soft space-y-1 list-disc list-inside bg-sand rounded-lg p-3">
-                <li>Full refund if cancelled 4 or more days before check-in. No refund within 0–3 days of check-in, or for a no-show.</li>
+                <li>Free cancellation with a full refund up to 6 days before check-in. Within 6 days of check-in the booking cannot be cancelled or refunded, and no-shows are not refunded.</li>
                 <li>Refunds are processed within 7 working days.</li>
                 <li>Valid photo ID needed for every adult at check-in.</li>
                 <li>Early check-in and late check-out depend on availability and may cost extra.</li>

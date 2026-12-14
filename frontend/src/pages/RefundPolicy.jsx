@@ -44,7 +44,7 @@ const RefundPolicy = () => {
                   <BadgePercent size={16} /> Free Cancellation Eligibility
                 </h3>
                 <p className="text-emerald-700 text-xs font-bold uppercase tracking-wider leading-relaxed">
-                  Guests are eligible for a 100% refund of the booking amount if the reservation is canceled more than 30 days prior to the scheduled check-in date.
+                  Guests are eligible for a 100% refund of the booking amount if the reservation is canceled 6 or more days prior to the scheduled check-in date.
                 </p>
               </div>
               <p className="text-slate-500 text-sm font-medium leading-relaxed">
@@ -59,10 +59,10 @@ const RefundPolicy = () => {
               </h2>
               <div className="bg-red-50 border border-red-100 p-6 rounded-sm mb-4">
                 <h3 className="text-xs font-black uppercase text-red-800 tracking-widest mb-2 flex items-center gap-2">
-                  <XCircle size={16} /> Strict 30-Day Cancellation Policy
+                  <XCircle size={16} /> Strict 6-Day Cancellation Policy
                 </h3>
                 <p className="text-red-700 text-xs font-bold uppercase tracking-wider leading-relaxed">
-                  Reservations canceled within 30 days of the check-in date will be considered non-refundable.
+                  Reservations cannot be canceled within 6 days of the check-in date and will be considered non-refundable.
                 </p>
               </div>
               
@@ -101,7 +101,7 @@ const RefundPolicy = () => {
                 will be subject to room availability and management approval.
               </p>
               <p className="text-slate-500 text-sm font-medium leading-relaxed">
-                Any amendment request made within the 30-day non-refundable period may be denied or treated as a cancellation request. Additional charges may also apply based on revised tariffs, seasonal pricing, or availability.
+                Any amendment request made within the 6-day non-refundable period may be denied or treated as a cancellation request. Additional charges may also apply based on revised tariffs, seasonal pricing, or availability.
               </p>
             </section>
 

@@ -90,7 +90,7 @@ export const FAQS = [
   },
   {
     q: 'What is the cancellation policy?',
-    a: 'Full refund if you cancel 4 or more days before check-in. No refund within 3 days of check-in, or for a no-show. Refunds are processed within 7 working days.',
+    a: 'Free cancellation with a full refund up to 6 days before check-in. Within 6 days of check-in a booking cannot be cancelled or refunded, and no-shows are not refunded. Refunds are processed within 7 working days.',
   },
   {
     q: 'Is breakfast included?',
@@ -137,3 +137,13 @@ export const mediaUrl = (path) => {
 
 // Browsers can't show HEIC and some other phone formats.
 export const isWebImage = (path) => /\.(jpe?g|png|webp|avif|gif|jfif)$/i.test(String(path || ''));
+
+// Real 5-star guest reviews copied from the hotel's Google profile (Dec 2026).
+// Shown on the homepage when the live Google reviews API is not configured.
+export const GOOGLE_RATING = { score: 4.8, count: 207, url: 'https://share.google/P2LsnKBirjU8DmZVz' };
+export const GOOGLE_REVIEWS = [
+  { name: 'Ishan A.', rating: 5, source: 'Google', text: 'Best option near RKMP station I found at this price. Took a cab and reached in under 15 minutes. Vishal was at the desk, got me checked in quickly since my train was early morning. No fuss, clean room, safe property. Will recommend to anyone arriving at Rani Kamlapati.' },
+  { name: 'Aditya S. P.', rating: 5, source: 'Google', text: 'Came for our anniversary weekend. Abhishek had arranged a small decoration in the room which honestly blew us away — wasn’t expecting that level of effort from a budget property. Couple-friendly, private, and the staff genuinely went out of their way. Best hotel stay we’ve had in Bhopal so far.' },
+  { name: 'Safal M.', rating: 5, source: 'Google', text: 'Travelled from Chennai and wasn’t sure what to expect in Bhopal. But yaar, this place was a pleasant surprise - clean bathroom, hot water, good WiFi. Roshini at reception was very sweet and helpful. Highly recommend for anyone coming from down South!' },
+  { name: 'Tarun M.', rating: 5, source: 'Google', text: 'The hotel exceeded my expectations. Check-in was smooth, room service was quick, and the entire team was very professional. The food was delicious and the overall ambiance made the stay relaxing.' },
+];

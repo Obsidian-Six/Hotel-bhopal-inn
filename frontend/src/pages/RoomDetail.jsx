@@ -33,7 +33,7 @@ const amenityLabel = (name) => ({ AC: 'Air conditioning', 'Wi-Fi': 'Free high-sp
 const RULES = [
   `Check-in from ${HOTEL.checkIn}, check-out by ${HOTEL.checkOut}`,
   'Valid photo ID for every adult guest',
-  'Free cancellation up to 4 days before check-in',
+  'Free cancellation up to 6 days before check-in',
   'Pay at the hotel on most dates',
 ];
 

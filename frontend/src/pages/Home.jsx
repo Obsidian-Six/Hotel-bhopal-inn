@@ -9,7 +9,7 @@ import SiteLayout from '@/site/SiteLayout';
 import HeroVideo from '@/site/HeroVideo';
 import useSeo, { faqSchema } from '@/site/useSeo';
 import { Reveal, SectionIntro, Accordion, InstagramIcon } from '@/site/ui';
-import { HOTEL, PHOTOS, HIGHLIGHTS, FAQS, mediaUrl, isWebImage } from '@/site/hotel';
+import { HOTEL, PHOTOS, HIGHLIGHTS, FAQS, GOOGLE_RATING, GOOGLE_REVIEWS, mediaUrl, isWebImage } from '@/site/hotel';
 import { BookDirect, RoomCard, OfferCard, Location } from '@/site/sections';
 
 const ICONS = { station: TrainFront, ac: AirVent, wifi: Wifi, water: ShowerHead, desk: ConciergeBell, events: PartyPopper };
@@ -190,13 +190,16 @@ const Banquet = ({ hall }) => {
   );
 };
 
-/* ---------- 7. Guest reviews (only when real reviews are available) ---------- */
-const Reviews = ({ reviews }) => {
-  if (!Array.isArray(reviews) || !reviews.length) return null;
+/* ---------- 7. Guest reviews: live Google reviews if the API is set up, else saved real ones ---------- */
+const Reviews = ({ reviews: live }) => {
+  const reviews = Array.isArray(live) && live.length ? live : GOOGLE_REVIEWS;
   return (
     <section className="section bg-sage-deep" aria-labelledby="reviews-h">
       <div className="wrap-narrow">
         <SectionIntro title={<span id="reviews-h">What our guests say</span>} />
+        <p className="mt-5 text-center text-[15px] text-ink-soft">
+          <span className="font-medium text-ink">{GOOGLE_RATING.score} out of 5</span> from {GOOGLE_RATING.count} Google reviews
+        </p>
         <div className="mt-14 space-y-14">
           {reviews.slice(0, 4).map((r) => (
             <Reveal key={r.id || r.name} as="figure">
@@ -209,6 +212,9 @@ const Reviews = ({ reviews }) => {
               </figcaption>
             </Reveal>
           ))}
+        </div>
+        <div className="mt-14 text-center">
+          <a href={GOOGLE_RATING.url} target="_blank" rel="noopener noreferrer" className="pill pill-ink">Read all reviews on Google</a>
         </div>
       </div>
     </section>

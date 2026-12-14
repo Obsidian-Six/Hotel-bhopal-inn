@@ -11,7 +11,7 @@ export const HOTEL_WHATSAPP = '916267276957';
 export const DIRECT_BENEFITS = [
   { key: 'fees', title: 'No booking fees' },
   { key: 'instant', title: 'Instant confirmation' },
-  { key: 'cancel', title: 'Free cancellation 4+ days before' },
+  { key: 'cancel', title: 'Free cancellation 6+ days before' },
   { key: 'payathotel', title: 'Pay at hotel on most dates' },
 ]
 
@@ -32,9 +32,9 @@ export const imageUrl = (path) => {
   return `${API_BASE}${path}`;
 };
 
-// Free cancellation ends 4 days before check-in (hotel policy: full refund if cancelled 4+ days ahead).
+// Free cancellation ends 6 days before check-in (hotel policy: full refund if cancelled 6+ days ahead; no cancellation within 6 days).
 export const freeCancelUntil = (checkIn) => {
-  const last = shiftYmd(checkIn, -4);
+  const last = shiftYmd(checkIn, -6);
   return last >= todayYmd() ? last : null;
 };
 
