@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import Navbar from '@/components/layout/Navbar';
-import Footer from '@/components/layout/Footer';
-import TopBar from '@/components/layout/TopBar';
+import SiteLayout from '@/site/SiteLayout';
+import LoginModal from '@/components/layout/LoginModal';
+import useSeo from '@/site/useSeo';
+import { waLink } from '@/site/hotel';
 import { useAuth } from '@/lib/AuthContext';
 import axios from 'axios';
 import config from '../config';
@@ -15,6 +16,8 @@ const MyBookings = () => {
   const { user, logout } = useAuth();
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loginOpen, setLoginOpen] = useState(false);
+  useSeo({ title: 'My bookings | Hotel Bhopal Inn', description: 'See and manage your stays at Hotel Bhopal Inn.', path: '/my-bookings', noindex: true });
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -44,48 +47,46 @@ const MyBookings = () => {
 
   if (!user) {
       return (
-          <div className="min-h-screen flex flex-col bg-[#FDFBF7]">
-              <header className="fixed top-0 z-[200] w-full"><TopBar /><Navbar /></header>
-              <main className="flex-grow pt-40 pb-24 flex items-center justify-center">
-                  <div className="text-center">
-                      <h2 className="text-3xl font-serif text-[#000000] mb-4">Please log in</h2>
-                      <p className="text-slate-600 mb-6">You need to be logged in to view your bookings.</p>
-                      <Link to="/" className="bg-[#8B735B] text-white px-8 py-3 rounded text-sm font-bold uppercase tracking-widest hover:bg-[#725e4a]">Go Home</Link>
+          <SiteLayout>
+              <section className="section">
+                  <div className="wrap-narrow text-center">
+                      <p className="eyebrow mb-4">My bookings</p>
+                      <h1 className="display-lg">Sign in to see your stays</h1>
+                      <p className="lead mt-5">Sign in with the account you used to book. Booked without an account? Your confirmation link has all the details, or message us your booking reference.</p>
+                      <div className="mt-9 flex flex-wrap justify-center gap-3">
+                          <button type="button" onClick={() => setLoginOpen(true)} className="pill-clay">Sign in</button>
+                          <a href={waLink('Hi, I need help finding my booking.')} target="_blank" rel="noopener noreferrer" className="pill-line">WhatsApp us</a>
+                      </div>
                   </div>
-              </main>
-              <Footer />
-          </div>
+              </section>
+              <LoginModal isOpen={loginOpen} onClose={() => setLoginOpen(false)} />
+          </SiteLayout>
       );
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FDFBF7]">
-      <header className="fixed top-0 z-[200] w-full">
-        <TopBar />
-        <Navbar />
-      </header>
-
-      <main className="flex-grow pt-40 pb-24">
-        <div className="container mx-auto px-4 max-w-5xl">
+    <SiteLayout>
+      <div className="pt-12 sm:pt-16 pb-24">
+        <div className="wrap max-w-5xl">
             <div className="mb-12">
                 <motion.h1 
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="text-4xl font-serif text-[#000000] tracking-wide mb-2"
+                    className="text-4xl font-display text-ink tracking-wide mb-2"
                 >
                     My Bookings
                 </motion.h1>
-                <p className="text-slate-600">Manage your past and upcoming stays with us.</p>
+                <p className="text-ink-soft">Manage your past and upcoming stays with us.</p>
             </div>
 
             {loading ? (
-                <div className="text-center py-20 text-slate-500">Loading your reservations...</div>
+                <div className="text-center py-20 text-ink-soft">Loading your reservations...</div>
             ) : bookings.length === 0 ? (
                 <div className="bg-white p-12 text-center border border-slate-200 shadow-sm">
                     <Hotel size={48} className="mx-auto text-slate-300 mb-4" />
-                    <h3 className="text-xl font-serif text-[#000000] mb-2">No bookings found</h3>
-                    <p className="text-slate-500 mb-6">Looks like you haven't made any reservations yet.</p>
-                    <Link to="/booking" className="bg-[#000000] text-white px-8 py-3 text-xs font-bold uppercase tracking-[0.2em] hover:bg-[#8B735B] transition-all">Book a Room</Link>
+                    <h3 className="text-xl font-display text-ink mb-2">No bookings found</h3>
+                    <p className="text-ink-soft mb-6">Looks like you haven't made any reservations yet.</p>
+                    <Link to="/booking" className="bg-[#000000] text-white px-8 py-3 text-xs font-bold uppercase tracking-[0.2em] hover:bg-[#A5532F] transition-all">Book a Room</Link>
                 </div>
             ) : (
                 <div className="space-y-6">
@@ -97,24 +98,24 @@ const MyBookings = () => {
                             className="bg-white border border-slate-200 shadow-sm overflow-hidden flex flex-col md:flex-row"
                         >
                             <div className="w-full md:w-1/3 bg-slate-50 p-6 border-r border-slate-100 flex flex-col justify-center">
-                                <h4 className="text-[#8B735B] font-bold text-lg mb-1">{booking.roomCategory?.title || booking.roomCategory?.category || 'Room'}</h4>
-                                <p className="text-xs text-slate-500 uppercase tracking-wider mb-4">Booking ID: {booking._id.substring(0, 8)}</p>
+                                <h4 className="text-[#A5532F] font-bold text-lg mb-1">{booking.roomCategory?.title || booking.roomCategory?.category || 'Room'}</h4>
+                                <p className="text-xs text-ink-soft uppercase tracking-wider mb-4">Booking ID: {booking._id.substring(0, 8)}</p>
                                 
                                 <div className="space-y-3">
-                                    <div className="flex items-start gap-3 bg-[#BFA37E]/5 p-3 rounded-sm border border-[#BFA37E]/20">
-                                        <Calendar size={20} className="text-[#BFA37E] mt-1" />
+                                    <div className="flex items-start gap-3 bg-[#A5532F]/5 p-3 rounded-sm border border-[#A5532F]/20">
+                                        <Calendar size={20} className="text-[#A5532F] mt-1" />
                                         <div>
-                                            <p className="text-[10px] font-black text-[#BFA37E] uppercase tracking-tighter">CHECK-IN</p>
-                                            <p className="text-lg font-serif font-bold text-[#000000]">{new Date(booking.checkInDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
-                                            <p className="text-[11px] font-black text-[#000000] bg-[#BFA37E]/20 px-2 py-0.5 rounded-full inline-block mt-1">FROM 12:00 PM</p>
+                                            <p className="text-[10px] font-black text-[#A5532F] uppercase tracking-tighter">CHECK-IN</p>
+                                            <p className="text-lg font-display font-bold text-ink">{new Date(booking.checkInDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+                                            <p className="text-[11px] font-black text-ink bg-[#A5532F]/20 px-2 py-0.5 rounded-full inline-block mt-1">FROM 12:00 PM</p>
                                         </div>
                                     </div>
                                     <div className="flex items-start gap-3 bg-slate-100 p-3 rounded-sm border border-slate-200">
                                         <Calendar size={20} className="text-slate-400 mt-1" />
                                         <div>
                                             <p className="text-[10px] font-black text-slate-400 uppercase tracking-tighter">CHECK-OUT</p>
-                                            <p className="text-lg font-serif font-bold text-[#000000]">{new Date(booking.checkOutDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
-                                            <p className="text-[11px] font-black text-slate-500 bg-slate-200 px-2 py-0.5 rounded-full inline-block mt-1">UNTIL 11:00 AM</p>
+                                            <p className="text-lg font-display font-bold text-ink">{new Date(booking.checkOutDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+                                            <p className="text-[11px] font-black text-ink-soft bg-slate-200 px-2 py-0.5 rounded-full inline-block mt-1">UNTIL 11:00 AM</p>
                                         </div>
                                     </div>
                                 </div>
@@ -133,9 +134,9 @@ const MyBookings = () => {
                                             }`}>
                                                 {booking.status}
                                             </span>
-                                            <h5 className="font-bold text-[#000000] mb-1">{booking.guestDetails?.firstName} {booking.guestDetails?.lastName}</h5>
+                                            <h5 className="font-bold text-ink mb-1">{booking.guestDetails?.firstName} {booking.guestDetails?.lastName}</h5>
                                             {booking.roomUnit && (
-                                                <div className="flex items-center gap-1.5 text-[#8B735B] font-bold text-xs uppercase tracking-wider">
+                                                <div className="flex items-center gap-1.5 text-[#A5532F] font-bold text-xs uppercase tracking-wider">
                                                     <Hotel size={12} />
                                                     Room {booking.roomUnit.roomNumber}
                                                 </div>
@@ -143,7 +144,7 @@ const MyBookings = () => {
                                         </div>
                                         <div className="text-right">
                                             <p className="text-sm font-bold text-slate-700">Total Amount</p>
-                                            <p className="text-xl font-serif text-[#000000]">₹{booking.financials?.totalAmount?.toLocaleString()}</p>
+                                            <p className="text-xl font-display text-ink">₹{booking.financials?.totalAmount?.toLocaleString()}</p>
                                         </div>
                                     </div>
                                     
@@ -152,18 +153,18 @@ const MyBookings = () => {
                                         <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-3 border-b border-slate-200 pb-1">Bill Details</p>
                                         <div className="space-y-2">
                                             <div className="flex justify-between text-xs">
-                                                <span className="text-slate-500">Room Tariff</span>
+                                                <span className="text-ink-soft">Room Tariff</span>
                                                 <span className="font-medium text-slate-700">₹{booking.financials?.roomTariff?.toLocaleString()}</span>
                                             </div>
                                             {booking.financials?.extraCharges?.map((charge, i) => (
                                                 <div key={i} className="flex justify-between text-xs">
-                                                    <span className="text-slate-500">{charge.description}</span>
+                                                    <span className="text-ink-soft">{charge.description}</span>
                                                     <span className="font-medium text-slate-700">+₹{charge.amount?.toLocaleString()}</span>
                                                 </div>
                                             ))}
                                             <div className="flex justify-between text-xs pt-2 border-t border-slate-200">
                                                 <span className="font-bold text-slate-700 uppercase tracking-tighter">Grand Total</span>
-                                                <span className="font-bold text-[#000000]">₹{booking.financials?.totalAmount?.toLocaleString()}</span>
+                                                <span className="font-bold text-ink">₹{booking.financials?.totalAmount?.toLocaleString()}</span>
                                             </div>
                                         </div>
                                     </div>
@@ -180,7 +181,7 @@ const MyBookings = () => {
                                 <div className="mt-6 pt-4 border-t border-slate-100 flex flex-wrap gap-6">
                                     <button 
                                         onClick={() => window.print()}
-                                        className="text-[#8B735B] text-[10px] font-bold uppercase tracking-widest hover:underline flex items-center gap-2"
+                                        className="text-[#A5532F] text-[10px] font-bold uppercase tracking-widest hover:underline flex items-center gap-2"
                                     >
                                         Download Invoice / Print
                                     </button>
@@ -196,10 +197,8 @@ const MyBookings = () => {
                 </div>
             )}
         </div>
-      </main>
-
-      <Footer />
-    </div>
+      </div>
+    </SiteLayout>
   );
 };
 
@@ -243,7 +242,7 @@ const ExtensionPanel = ({ booking, onUpdate }) => {
     if (!show) return (
         <button 
             onClick={() => setShow(true)}
-            className="bg-[#000000] text-white px-4 py-1.5 text-[10px] font-bold uppercase tracking-widest hover:bg-[#8B735B] transition-all rounded-sm"
+            className="bg-[#000000] text-white px-4 py-1.5 text-[10px] font-bold uppercase tracking-widest hover:bg-[#A5532F] transition-all rounded-sm"
         >
             Extend Stay
         </button>
@@ -252,18 +251,18 @@ const ExtensionPanel = ({ booking, onUpdate }) => {
     return (
         <div className="flex flex-col sm:flex-row items-end gap-4 p-4 bg-slate-50 border border-slate-200 rounded-sm w-full mt-4">
             <div className="flex-grow">
-                <label className="block text-[9px] font-bold text-slate-500 uppercase mb-1">New Check-Out Date</label>
+                <label className="block text-[9px] font-bold text-ink-soft uppercase mb-1">New Check-Out Date</label>
                 <input 
                     type="date" 
                     min={new Date(new Date(booking.checkOutDate).getTime() + 86400000).toISOString().split('T')[0]}
                     value={newDate}
                     onChange={(e) => setNewDate(e.target.value)}
-                    className="w-full bg-white border border-slate-200 p-2 text-xs font-bold focus:outline-none focus:border-[#8B735B]"
+                    className="w-full bg-white border border-slate-200 p-2 text-xs font-bold focus:outline-none focus:border-[#A5532F]"
                 />
             </div>
             <div className="text-right whitespace-nowrap min-w-[120px]">
                 <p className="text-[9px] font-bold text-slate-400 uppercase">Extra to Pay</p>
-                <p className="text-lg font-serif text-[#000000]">₹{calculateExtra().toLocaleString()}</p>
+                <p className="text-lg font-display text-ink">₹{calculateExtra().toLocaleString()}</p>
             </div>
             <div className="flex gap-2">
                 <button 
@@ -275,7 +274,7 @@ const ExtensionPanel = ({ booking, onUpdate }) => {
                 </button>
                 <button 
                     onClick={() => setShow(false)}
-                    className="bg-slate-200 text-slate-600 px-4 py-2 text-[10px] font-bold uppercase tracking-widest hover:bg-slate-300 transition-all rounded-sm"
+                    className="bg-slate-200 text-ink-soft px-4 py-2 text-[10px] font-bold uppercase tracking-widest hover:bg-slate-300 transition-all rounded-sm"
                 >
                     Cancel
                 </button>

@@ -1,22 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Inter:wght@100..900&display=swap');
-
-@import url('https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap');
-
-@font-face {
-    font-family: 'Saoltext';
-    src: url('https://assets.website-files.com/60b0c490c031f80841d793e5/60b0c490c031f8281fd79850_SaolText-Regular.woff2') format('woff2');
-    font-weight: 400;
-    font-style: normal;
-    font-display: auto;
-}
-
-@font-face {
-    font-family: 'Saoltext';
-    src: url('https://assets.website-files.com/60b0c490c031f80841d793e5/60b0c490c031f8cf1ad79851_SaolText-Thin.woff2') format('woff2');
-    font-weight: 100;
-    font-style: normal;
-    font-display: auto;
-}
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800;900&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -91,194 +73,57 @@
   @apply border border-[#E5E1DA] p-3 w-full bg-white text-sm focus:outline-none focus:border-[#BFA37E];
 }
 
-html.w-mod-touch * {
-    background-attachment: scroll !important;
-}
-
-.slider__100vh {
-  width: 100%;
-  height: 100vh;
-  position: -webkit-sticky;
-  position: sticky;
-  top: 0;
-}
-.slider__200vh {
-  z-index: 1;
-  width: 100%;
-  height: 200vh;
-  background-color: #b19494;
-  position: absolute;
-  top: 0;
-}
-.kaskady__slider {
-    z-index: 1;
-    width: 100%;
-    height: 100%;
-    position: absolute;
-    top: 0%;
-    bottom: 0%;
-    left: 0%;
-    right: 0%;
-    overflow: hidden;
-}
-.kaskady__bg-overlay {
-    z-index: 2;
-    background-color: rgba(66, 59, 16, 0.6);
-    position: absolute;
-    top: 0%;
-    bottom: 0%;
-    left: 0%;
-    right: 0%;
-}
-.blended {
-    mix-blend-mode: multiply;
-}
-.kaskady__bgs {
-    z-index: 1;
-    width: 100vw;
-    height: 100%;
-    position: relative;
-}
-.kaskady__bgs--inner {
-    width: 100vw;
-    height: 100%;
-    overflow: hidden;
-}
-.kaskady__container {
-    width: 100%;
-    height: 100%;
-    position: relative;
-}
-
-.kaskady__img--out {
-    z-index: 3;
-    width: 100vw;
-    height: 100%;
-    position: absolute;
-    top: 0%;
-    bottom: 0%;
-    left: 0%;
-    right: 0%;
-    overflow: hidden;
-}
-
-.kaskady-img {
-    width: 100vw;
-    height: 100%;
-    max-width: 100vw;
-    object-fit: cover;
-    position: absolute;
-    top: 0%;
-    bottom: 0%;
-    left: 0%;
-    right: 0%;
-}
-
-.kaskady__img--out2 {
-    z-index: 2;
-    width: 100vw;
-    height: 100%;
-    position: absolute;
-    top: 0%;
-    bottom: 0%;
-    left: 0%;
-    right: 0%;
-    overflow: hidden;
-}
-
-
-.kaskady-img--last {
-    width: 100vw;
-    height: 100%;
-    max-width: 100vw;
-    object-fit: cover;
-    position: absolute;
-    top: 0%;
-    bottom: 0%;
-    left: 0%;
-    right:0%;
-}
-.kaskady__img--out3 {
-  z-index: 1;
-  width: 100vw;
-  height: 100%;
-  position: absolute;
-  top: 0%;
-  bottom: 0%;
-  left: 0%;
-  right: 0%;
-  overflow: hidden;
-}
-
-
-.sec__page1 {
-    z-index: 20;
-    width: 100%;
-    min-height: 100vh;
-    background-color: #000;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    padding-top: 15em;
-    padding-bottom: 10em;
-    display: flex;
-    position: relative;
-}
-
-
-.containerr {
-  z-index: 10;
-    width: 80%;
-    max-width: 1440px;
-    margin-left: auto;
-    margin-right: auto;
-    position: relative;
+/* ================= Public website ================= */
+/* Everything for guests lives under .site, so the staff screens keep their own look. */
+@layer components {
+  .site {
+    @apply bg-ivory text-ink font-body antialiased;
+    font-size: 17px;
+    line-height: 1.65;
   }
-  .container.c-scroll-hide {
-      flex-direction: column;
-      justify-content: center;
-      align-items: center;
-      overflow: hidden;
+  .site :where(p) { font-family: inherit; }
+  .site h1, .site h2, .site h3, .site h4 { font-weight: 400; }
+
+  .wrap { @apply mx-auto w-full max-w-site px-5 sm:px-8 lg:px-12; }
+  .wrap-narrow { @apply mx-auto w-full max-w-3xl px-5 sm:px-8; }
+
+  .eyebrow { @apply font-body text-[12px] sm:text-[13px] uppercase tracking-[0.18em] text-ink-soft; }
+  .display-xl { @apply font-display text-[44px] leading-[1.05] sm:text-[64px] lg:text-[84px] tracking-[-0.01em]; }
+  .display-lg { @apply font-display text-[34px] leading-[1.12] sm:text-[46px] lg:text-[56px] tracking-[-0.01em]; }
+  .display-md { @apply font-display text-[28px] leading-[1.18] sm:text-[34px] lg:text-[40px]; }
+  .display-sm { @apply font-display text-[22px] leading-[1.25] sm:text-[26px]; }
+  .lead { @apply text-[18px] sm:text-[20px] leading-[1.7] text-ink/85; }
+
+  .section { @apply py-20 sm:py-24 lg:py-32; }
+  .section-sm { @apply py-14 sm:py-16 lg:py-20; }
+
+  .pill {
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-7 py-3.5 text-[15px] font-medium leading-none
+           transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-clay
+           disabled:opacity-60 disabled:cursor-not-allowed;
   }
-  
-.h-toptitle2.in--home {
-    font-weight: 100;
+  .pill-clay { @apply pill bg-clay text-white hover:bg-clay-dark; }
+  .pill-ink { @apply pill bg-ink text-ivory hover:bg-black; }
+  .pill-line { @apply pill border border-ink/70 text-ink hover:bg-ink hover:text-ivory; }
+  .pill-light { @apply pill border border-white/80 text-white hover:bg-white hover:text-ink; }
+  .pill-white { @apply pill bg-white text-ink hover:bg-sand; }
+
+  .link-line { @apply underline decoration-1 underline-offset-[6px] transition-colors; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
+  .link-line:hover { text-decoration-color: currentColor; }
+
+  .field {
+    @apply w-full rounded-xl border border-line bg-white px-4 py-3.5 text-[16px] text-ink placeholder:text-ink-soft/70
+           focus:outline-none focus:border-ink focus:ring-1 focus:ring-ink transition-colors;
+  }
+  .field-label { @apply mb-1.5 block text-[13px] font-medium text-ink-soft; }
+
+  .img-cover { @apply absolute inset-0 h-full w-full object-cover; }
 }
 
-.h-toptitle2 {
-    z-index: 10;
-    color: #fff;
-    text-align: center;
-    font-family: Saoltext, sans-serif;
-    font-size: 2em;
-    font-weight: 200;
-    position: relative;
+@media (prefers-reduced-motion: reduce) {
+  .site *, .site *::before, .site *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
-.h-main {
-  max-width: 15em;
-  color: #fff;
-  text-align: center;
-  margin: 5vh auto;
-  font-size: 5em;
-  font-weight: 400;
-  line-height: 1;
-  font-family: Saoltext, sans-serif;
-}
-.h-toptitle2 {
-  z-index: 10;
-  color: #fff;
-  text-align: center;
-  font-family: Saoltext, sans-serif;
-  font-size: 2em;
-  font-weight: 200;
-  position: relative;
-}
-.h-toptitle2.in--home {
-  font-weight: 100;
-}
-.kaskady-img.bg-anim2.is--contact2 {
-  object-position: 50% 0%;
-}
+
 /* ---------- Admin panels on phones (Staff Admin + Super Admin) ---------- */
 @media (max-width: 767px) {
   .admin-main table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }

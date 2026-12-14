@@ -4,9 +4,7 @@ import axios from 'axios';
 import {
   ArrowLeft, Lock, Star, Check, Loader2, AlertCircle, CalendarDays, Users, Coffee, UtensilsCrossed, BedDouble,
 } from 'lucide-react';
-import Navbar from '@/components/layout/Navbar';
-import Footer from '@/components/layout/Footer';
-import TopBar from '@/components/layout/TopBar';
+import SiteLayout from '@/site/SiteLayout';
 import LoginModal from '@/components/layout/LoginModal';
 import { useAuth } from '@/lib/AuthContext';
 import StaySearchBar from '@/components/booking/StaySearchBar';
@@ -149,13 +147,8 @@ const Booking = () => {
   const cheapest = available.length ? Math.min(...available.map((r) => r.plans[0]?.perNight || Infinity)) : null;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F4EF]">
-      <header className="fixed top-0 z-[200] w-full">
-        <TopBar />
-        <Navbar light />
-      </header>
-
-      <main className="flex-grow pt-28 md:pt-32 pb-20">
+    <SiteLayout className="pb-24 bg-ivory">
+      <div className="pt-8 md:pt-12">
         {selection ? (
           <CheckoutStep
             key={selection.room._id}
@@ -177,8 +170,9 @@ const Booking = () => {
             {/* Search */}
             <section className="container mx-auto px-4 max-w-6xl">
               <div className="pt-4 pb-6 md:pb-8">
-                <h1 className="text-3xl md:text-4xl font-serif font-bold text-slate-900">Book Hotel Bhopal Inn</h1>
-                <p className="text-sm text-slate-600 mt-1">Official website · live availability · no booking fees</p>
+                <p className="eyebrow mb-3">Official website</p>
+                <h1 className="display-lg">Book your stay</h1>
+                <p className="text-[16px] text-ink-soft mt-3">Live availability · best rate · no booking fees</p>
               </div>
               <StaySearchBar
                 stay={stay}
@@ -191,16 +185,16 @@ const Booking = () => {
 
             {/* Why book direct */}
             <section className="container mx-auto px-4 max-w-6xl mt-4">
-              <ul className="flex flex-wrap gap-x-6 gap-y-2 text-xs font-semibold text-slate-700">
+              <ul className="flex flex-wrap gap-x-6 gap-y-2 text-[14px] text-ink/85">
                 {DIRECT_BENEFITS.map((b) => (
-                  <li key={b.key} className="flex items-center gap-1.5"><Check size={14} className="text-emerald-600" /> {b.title}</li>
+                  <li key={b.key} className="flex items-center gap-1.5"><Check size={15} strokeWidth={1.75} className="text-clay" /> {b.title}</li>
                 ))}
               </ul>
             </section>
 
             {/* Date strip */}
             <section ref={stripRef} className="container mx-auto px-4 max-w-6xl mt-8 scroll-mt-32">
-              <div className="text-xs text-slate-500 mb-2">Lowest price per night · tap a date to change</div>
+              <div className="text-[13px] text-ink-soft mb-3">Lowest price per night · tap a date to change</div>
               <DateStrip days={days} loading={daysLoading} checkIn={searched.checkIn} checkOut={searched.checkOut} onPick={pickStripDay} />
             </section>
 
@@ -208,15 +202,15 @@ const Booking = () => {
             <section ref={resultsRef} className="container mx-auto px-4 max-w-6xl mt-8 scroll-mt-32">
               <div className="flex flex-wrap items-end justify-between gap-2 mb-4">
                 <div>
-                  <h2 className="text-xl md:text-2xl font-serif font-bold text-slate-900">
+                  <h2 className="display-sm">
                     {loading ? 'Checking live availability…' : `${available.length} of ${result?.rooms?.length || 0} room types available`}
                   </h2>
-                  <p className="text-xs text-slate-600 mt-1">
+                  <p className="text-[14px] text-ink-soft mt-1">
                     {niceDate(searched.checkIn)} → {niceDate(searched.checkOut)} · {nights} night{nights > 1 ? 's' : ''} · {guestsLabel(searched)}
                   </p>
                 </div>
                 {!loading && cheapest && cheapest !== Infinity && (
-                  <div className="text-xs text-slate-600">From <span className="font-bold text-slate-900 text-base">{inr(cheapest)}</span> / night</div>
+                  <div className="text-[14px] text-ink-soft">From <span className="font-display text-[22px] text-ink">{inr(cheapest)}</span> / night</div>
                 )}
               </div>
 
@@ -233,14 +227,14 @@ const Booking = () => {
                 </div>
               ) : loading && !result ? (
                 <div className="space-y-4">
-                  {[0, 1, 2].map((i) => <div key={i} className="h-64 rounded-2xl bg-white border border-slate-200 animate-pulse" />)}
+                  {[0, 1, 2].map((i) => <div key={i} className="h-64 rounded-2xl bg-white border border-line animate-pulse" />)}
                 </div>
               ) : (
                 <div className={`space-y-5 transition-opacity ${loading ? 'opacity-50 pointer-events-none' : ''}`}>
                   {available.length === 0 && result?.rooms?.length > 0 && (
-                    <div className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-700">
+                    <div className="rounded-2xl border border-line bg-white p-5 text-sm text-ink/80">
                       We are full for these dates. Try a date from the strip above, or{' '}
-                      <a className="font-bold text-[#8B735B] underline" href={`https://wa.me/${HOTEL_WHATSAPP}`} target="_blank" rel="noopener noreferrer">WhatsApp us</a>{' '}
+                      <a className="font-bold text-clay underline" href={`https://wa.me/${HOTEL_WHATSAPP}`} target="_blank" rel="noopener noreferrer">WhatsApp us</a>{' '}
                       and we will try to help.
                     </div>
                   )}
@@ -261,17 +255,15 @@ const Booking = () => {
             </section>
           </>
         )}
-      </main>
-
-      <Footer />
-    </div>
+      </div>
+    </SiteLayout>
   );
 };
 
 const HotelFacts = () => (
-  <p className="mt-8 text-xs text-slate-500 text-center leading-relaxed">
+  <p className="mt-10 text-[14px] text-ink-soft text-center leading-relaxed">
     Check-in 12 PM · Check-out 11 AM · 2/213, Danish Nagar, Bhopal · Questions?{' '}
-    <a className="font-semibold text-[#8B735B]" href={`tel:${HOTEL_PHONE}`}>{HOTEL_PHONE_LABEL}</a> or{' '}
+    <a className="text-clay underline underline-offset-4" href={`tel:${HOTEL_PHONE}`}>{HOTEL_PHONE_LABEL}</a> or{' '}
     <a className="font-semibold text-emerald-700" href={`https://wa.me/${HOTEL_WHATSAPP}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
   </p>
 );
@@ -369,17 +361,17 @@ const CheckoutStep = ({ selection, stay, guests, nights, user, onBack, onSoldOut
     }
   };
 
-  const input = 'w-full border border-slate-300 rounded-lg px-3 py-3 text-sm focus:outline-none focus:border-black focus:ring-1 focus:ring-black bg-white';
-  const step = 'text-base font-bold text-slate-900 mb-3';
+  const input = 'field';
+  const step = 'font-display text-[22px] text-ink mb-4';
 
   return (
     <div className="container mx-auto px-4 max-w-5xl">
-      <button type="button" onClick={onBack} className="mt-2 mb-4 text-sm font-semibold text-slate-700 flex items-center gap-1.5 hover:text-black">
+      <button type="button" onClick={onBack} className="mb-6 text-[15px] text-ink/80 flex items-center gap-1.5 hover:text-ink">
         <ArrowLeft size={16} /> All rooms
       </button>
 
       <div className="grid lg:grid-cols-[1fr_340px] gap-6 items-start">
-        <form onSubmit={submit} className="bg-white rounded-2xl border border-slate-200 p-5 md:p-6 space-y-7 order-2 lg:order-1">
+        <form onSubmit={submit} className="bg-white rounded-[24px] border border-line p-5 md:p-6 space-y-7 order-2 lg:order-1">
           {/* 1. Meals */}
           <div>
             <h2 className={step}>1. Meals</h2>
@@ -393,11 +385,11 @@ const CheckoutStep = ({ selection, stay, guests, nights, user, onBack, onSoldOut
                     type="button"
                     key={p.code}
                     onClick={() => setPlanCode(p.code)}
-                    className={`rounded-xl border-2 p-3 text-left transition-colors ${on ? 'border-black bg-[#fdfaf5]' : 'border-slate-200 hover:border-slate-400'}`}
+                    className={`rounded-2xl border-2 p-3.5 text-left transition-colors ${on ? 'border-ink bg-sand' : 'border-line hover:border-ink/50'}`}
                   >
-                    <Icon size={16} className="text-[#8B735B]" />
-                    <div className="text-xs sm:text-sm font-semibold text-slate-900 mt-1 leading-tight">{p.label}</div>
-                    <div className="text-[11px] text-slate-500 mt-0.5">{extra > 0 ? `+${inr(extra)}/night` : 'Included'}</div>
+                    <Icon size={16} className="text-clay" />
+                    <div className="text-xs sm:text-sm font-semibold text-ink mt-1 leading-tight">{p.label}</div>
+                    <div className="text-[11px] text-ink-soft mt-0.5">{extra > 0 ? `+${inr(extra)}/night` : 'Included'}</div>
                   </button>
                 );
               })}
@@ -407,11 +399,11 @@ const CheckoutStep = ({ selection, stay, guests, nights, user, onBack, onSoldOut
           {/* 2. Guest */}
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <h2 className="text-base font-bold text-slate-900">2. Your details</h2>
+              <h2 className="font-display text-[22px] text-ink">2. Your details</h2>
               {user ? (
                 <span className="text-xs text-emerald-700 font-semibold flex items-center gap-1"><Lock size={12} /> Signed in as {user.firstName}</span>
               ) : (
-                <button type="button" onClick={() => setLoginOpen(true)} className="text-xs font-semibold text-[#8B735B] underline">
+                <button type="button" onClick={() => setLoginOpen(true)} className="text-xs font-semibold text-clay underline">
                   Sign in (optional)
                 </button>
               )}
@@ -420,15 +412,15 @@ const CheckoutStep = ({ selection, stay, guests, nights, user, onBack, onSoldOut
               <input aria-label="First name" placeholder="First name *" className={input} value={form.firstName} onChange={set('firstName')} autoComplete="given-name" required />
               <input aria-label="Last name" placeholder="Last name" className={input} value={form.lastName} onChange={set('lastName')} autoComplete="family-name" />
               <div className="flex">
-                <span className="border border-r-0 border-slate-300 rounded-l-lg px-3 flex items-center text-sm bg-slate-50 text-slate-600">+91</span>
-                <input aria-label="Mobile number" placeholder="Mobile number *" className={`${input} rounded-l-none`} type="tel" inputMode="tel" value={form.phone} onChange={set('phone')} autoComplete="tel" required />
+                <span className="border border-r-0 border-line rounded-l-xl px-3 flex items-center text-[15px] bg-sand text-ink-soft">+91</span>
+                <input aria-label="Mobile number" placeholder="Mobile number *" className={`${input} !rounded-l-none`} type="tel" inputMode="tel" value={form.phone} onChange={set('phone')} autoComplete="tel" required />
               </div>
               <input aria-label="Email" placeholder="Email (optional)" className={input} type="email" value={form.email} onChange={set('email')} autoComplete="email" />
             </div>
             {showRequests ? (
               <textarea className={`${input} mt-3`} rows={2} value={form.specialRequests} onChange={set('specialRequests')} placeholder="Early check-in, extra bed, arrival time…" autoFocus />
             ) : (
-              <button type="button" onClick={() => setShowRequests(true)} className="mt-2 text-xs font-semibold text-[#8B735B]">+ Add a special request</button>
+              <button type="button" onClick={() => setShowRequests(true)} className="mt-2 text-xs font-semibold text-clay">+ Add a special request</button>
             )}
           </div>
 
@@ -443,14 +435,14 @@ const CheckoutStep = ({ selection, stay, guests, nights, user, onBack, onSoldOut
                 ].map((o) => {
                   const on = form.paymentMethod === o.v;
                   return (
-                    <label key={o.v} className={`cursor-pointer rounded-xl border-2 p-3.5 flex items-start gap-2.5 transition-colors ${on ? 'border-black bg-[#fdfaf5]' : 'border-slate-200 hover:border-slate-400'}`}>
+                    <label key={o.v} className={`cursor-pointer rounded-2xl border-2 p-4 flex items-start gap-2.5 transition-colors ${on ? 'border-ink bg-sand' : 'border-line hover:border-ink/50'}`}>
                       <input type="radio" name="paymentMethod" value={o.v} checked={on} onChange={set('paymentMethod')} className="sr-only" />
-                      <span className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${on ? 'border-black' : 'border-slate-300'}`}>
-                        {on && <span className="w-2 h-2 rounded-full bg-black" />}
+                      <span className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${on ? 'border-ink' : 'border-line'}`}>
+                        {on && <span className="w-2 h-2 rounded-full bg-ink" />}
                       </span>
                       <span>
-                        <span className="block font-bold text-sm text-slate-900">{o.title}</span>
-                        <span className="block text-xs text-slate-500">{o.text}</span>
+                        <span className="block font-bold text-sm text-ink">{o.title}</span>
+                        <span className="block text-xs text-ink-soft">{o.text}</span>
                       </span>
                     </label>
                   );
@@ -471,17 +463,17 @@ const CheckoutStep = ({ selection, stay, guests, nights, user, onBack, onSoldOut
             <button
               type="submit"
               disabled={busy}
-              className="w-full bg-black text-white font-bold uppercase tracking-widest text-sm py-4 rounded-xl hover:bg-[#8B735B] transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+              className="pill-clay w-full !py-4 text-[16px]"
             >
               {busy ? <><Loader2 size={18} className="animate-spin" /> {payNow ? 'Opening PhonePe…' : 'Booking…'}</> : payNow ? `Pay ${inr(plan.total)} & book` : `Book now · pay ${inr(plan.total)} at hotel`}
             </button>
-            <p className="text-[11px] text-slate-500 text-center mt-3">
+            <p className="text-[11px] text-ink-soft text-center mt-3">
               By booking you agree to our <a href="/terms" target="_blank" className="underline">terms</a> and{' '}
               <button type="button" onClick={() => setShowPolicies((v) => !v)} className="underline">hotel policies</button>.
             </p>
             {showPolicies && (
-              <ul className="mt-3 text-[11px] text-slate-600 space-y-1 list-disc list-inside bg-slate-50 rounded-lg p-3">
-                <li>Full refund if cancelled 4 or more days before check-in. No refund within 0–3 days of check-in, or for a no-show.</li>
+              <ul className="mt-3 text-[11px] text-ink-soft space-y-1 list-disc list-inside bg-sand rounded-lg p-3">
+                <li>Free cancellation with a full refund up to 6 days before check-in. Within 6 days of check-in the booking cannot be cancelled or refunded, and no-shows are not refunded.</li>
                 <li>Refunds are processed within 7 working days.</li>
                 <li>Valid photo ID needed for every adult at check-in.</li>
                 <li>Early check-in and late check-out depend on availability and may cost extra.</li>
@@ -491,27 +483,27 @@ const CheckoutStep = ({ selection, stay, guests, nights, user, onBack, onSoldOut
         </form>
 
         {/* Summary */}
-        <aside className="order-1 lg:order-2 lg:sticky lg:top-32 bg-white rounded-2xl border border-slate-200 overflow-hidden">
-          <div className="flex gap-3 p-4 border-b border-slate-100">
+        <aside className="order-1 lg:order-2 lg:sticky lg:top-32 bg-white rounded-[24px] border border-line overflow-hidden">
+          <div className="flex gap-3 p-4 border-b border-line">
             <img src={imageUrl(room.images[0])} alt={room.title} className="w-20 h-16 object-cover rounded-lg" />
             <div className="min-w-0">
-              <div className="flex text-amber-400"><Star size={11} fill="currentColor" /><Star size={11} fill="currentColor" /><Star size={11} fill="currentColor" /></div>
-              <div className="font-bold text-slate-900 leading-tight">{room.title}</div>
-              <div className="text-xs text-slate-500">{plan.label}</div>
+              <div className="flex text-clay"><Star size={11} fill="currentColor" strokeWidth={0} /><Star size={11} fill="currentColor" strokeWidth={0} /><Star size={11} fill="currentColor" strokeWidth={0} /></div>
+              <div className="font-display text-[20px] text-ink leading-tight">{room.title}</div>
+              <div className="text-xs text-ink-soft">{plan.label}</div>
             </div>
           </div>
-          <div className="p-4 border-b border-slate-100 text-sm space-y-1">
-            <div className="flex items-center gap-1.5 font-semibold"><CalendarDays size={14} className="text-slate-500" /> {niceDate(stay.checkIn, 'd MMM')} → {niceDate(stay.checkOut, 'd MMM')} · {nights} night{nights > 1 ? 's' : ''}</div>
-            <div className="flex items-center gap-1.5 text-xs text-slate-600"><Users size={13} /> {guestsLabel(guests)}</div>
+          <div className="p-4 border-b border-line text-sm space-y-1">
+            <div className="flex items-center gap-1.5 font-semibold"><CalendarDays size={14} className="text-ink-soft" /> {niceDate(stay.checkIn, 'd MMM')} → {niceDate(stay.checkOut, 'd MMM')} · {nights} night{nights > 1 ? 's' : ''}</div>
+            <div className="flex items-center gap-1.5 text-xs text-ink-soft"><Users size={13} /> {guestsLabel(guests)}</div>
           </div>
           <div className="p-4 space-y-1.5 text-sm">
-            <div className="flex justify-between text-slate-600"><span>Room</span><span>{inr(plan.roomRate)}</span></div>
-            {plan.mealPlan > 0 && <div className="flex justify-between text-slate-600"><span>Meals</span><span>{inr(plan.mealPlan)}</span></div>}
-            {plan.extraPersons > 0 && <div className="flex justify-between text-slate-600"><span>Extra guests</span><span>{inr(plan.extraPersons)}</span></div>}
-            <div className="flex justify-between pt-2 border-t border-slate-200 text-lg font-bold">
-              <span>Total</span><span>{inr(plan.total)}</span>
+            <div className="flex justify-between text-ink-soft"><span>Room</span><span>{inr(plan.roomRate)}</span></div>
+            {plan.mealPlan > 0 && <div className="flex justify-between text-ink-soft"><span>Meals</span><span>{inr(plan.mealPlan)}</span></div>}
+            {plan.extraPersons > 0 && <div className="flex justify-between text-ink-soft"><span>Extra guests</span><span>{inr(plan.extraPersons)}</span></div>}
+            <div className="flex justify-between pt-3 border-t border-line text-[18px] font-medium items-baseline">
+              <span>Total</span><span className="font-display text-[26px] font-normal">{inr(plan.total)}</span>
             </div>
-            <div className="text-[11px] text-slate-500">Taxes included · no booking fee</div>
+            <div className="text-[11px] text-ink-soft">Taxes included · no booking fee</div>
             {cancelUntil && <div className="text-xs text-emerald-700 flex items-center gap-1.5 pt-1"><Check size={13} /> Free cancellation till {niceDate(cancelUntil, 'd MMM')}</div>}
           </div>
         </aside>

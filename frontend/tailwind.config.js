@@ -9,7 +9,18 @@ export default {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        display: ['Marcellus', 'Georgia', 'serif'],
+        body: ['"DM Sans Variable"', 'system-ui', 'sans-serif'],
+      },
       colors: {
+        // Public website palette (calm, lake-side Bhopal)
+        ivory: '#FFFDF9',
+        sand: '#F6F0E7',
+        sage: { DEFAULT: '#DCE5E0', deep: '#C5D4CC' },
+        ink: { DEFAULT: '#1B232B', soft: '#56626D' },
+        clay: { DEFAULT: '#A5532F', dark: '#8A4224' },
+        line: '#E6DFD4',
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
@@ -43,6 +54,9 @@ export default {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+      },
+      maxWidth: {
+        site: '1320px',
       },
       borderRadius: {
         lg: `var(--radius)`,

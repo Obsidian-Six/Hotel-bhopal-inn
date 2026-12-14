@@ -1,412 +1,198 @@
-
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import axios from 'axios';
-import config from '../config';
-import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Users, Maximize, Sun, Wind, Tv, Car, 
-  CheckCircle2, Calendar, Utensils, 
-  ChevronRight, X, GraduationCap, Heart, 
-  Cake, PartyPopper, Briefcase, Plus,
-  Facebook, Instagram, Youtube, MessageCircle,
-  Award, Coffee, Pizza
-} from 'lucide-react';
-import Navbar from '@/components/layout/Navbar';
-import Footer from '@/components/layout/Footer';
-import TopBar from '@/components/layout/TopBar';
+import { Briefcase, Heart, Cake, Users, PartyPopper, Mic, Check, Loader2 } from 'lucide-react';
+import config from '@/config';
+import SiteLayout from '@/site/SiteLayout';
+import useSeo, { breadcrumbSchema } from '@/site/useSeo';
+import useApi from '@/site/useApi';
+import Lightbox from '@/site/Lightbox';
+import { PageHero, Reveal, SectionIntro } from '@/site/ui';
+import { HOTEL, PHOTOS, mediaUrl, isWebImage, waLink } from '@/site/hotel';
 
-const BanquetPage = () => {
-  const [banquetData, setBanquetData] = useState(null);
-  const [galleryImages, setGalleryImages] = useState([]);
-  const [selectedImage, setSelectedImage] = useState(null);
-  const [formData, setFormData] = useState({
-    fullName: '',
-    mobileNumber: '',
-    emailAddress: '',
-    eventType: 'Corporate',
-    preferredDate: '',
-    noOfGuests: '',
-    mealRequirement: 'Veg Only',
-    specialRequirements: ''
-  });
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitMessage, setSubmitMessage] = useState({ type: '', text: '' });
-  const [currentSlide, setCurrentSlide] = useState(0);
+const EVENTS = [
+  { icon: Cake, title: 'Birthdays & anniversaries', note: 'Milestones with family and friends' },
+  { icon: Heart, title: 'Engagements & ceremonies', note: 'Ring ceremonies, roka and intimate rituals' },
+  { icon: Users, title: 'Family functions', note: 'Poojas, kitty parties and get-togethers' },
+  { icon: Briefcase, title: 'Meetings & seminars', note: 'Workshops, trainings and team days' },
+  { icon: PartyPopper, title: 'Social parties', note: 'Theme nights and reunions' },
+  { icon: Mic, title: 'Launches & press meets', note: 'Small brand and media events' },
+];
 
-  useEffect(() => {
-    window.scrollTo(0, 0);
-    const fetchData = async () => {
-      try {
-        const [banquetRes, galleryRes] = await Promise.all([
-          axios.get(`${config.API_URL}/api/banquet`),
-          axios.get(`${config.API_URL}/api/event-gallery`)
-        ]);
-        setBanquetData(banquetRes.data);
-        setGalleryImages(galleryRes.data);
-      } catch (err) {
-        console.error('Error fetching data:', err);
-      }
-    };
-    fetchData();
-  }, []);
+const blank = {
+  fullName: '', mobileNumber: '', emailAddress: '', eventType: 'Birthday',
+  preferredDate: '', noOfGuests: '', mealRequirement: 'Veg Only', specialRequirements: '',
+};
 
-  useEffect(() => {
-    if (banquetData?.heroImages?.length > 1) {
-      const timer = setInterval(() => {
-        setCurrentSlide((prev) => (prev + 1) % banquetData.heroImages.length);
-      }, 5000);
-      return () => clearInterval(timer);
-    }
-  }, [banquetData?.heroImages]);
+const EnquiryForm = () => {
+  const [form, setForm] = useState(blank);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  const handleInputChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
-
-  const handleSubmit = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    setIsSubmitting(true);
-    setSubmitMessage({ type: '', text: '' });
-
+    setBusy(true);
+    setMsg(null);
     try {
-      await axios.post(`${config.API_URL}/api/enquiries`, formData);
-      setSubmitMessage({ 
-        type: 'success', 
-        text: 'Thank you! Your enquiry has been sent. We will contact you shortly.' 
-      });
-      setFormData({
-        fullName: '',
-        mobileNumber: '',
-        emailAddress: '',
-        eventType: 'Corporate',
-        preferredDate: '',
-        noOfGuests: '',
-        mealRequirement: 'Veg Only',
-        specialRequirements: ''
-      });
-    } catch (err) {
-      setSubmitMessage({ 
-        type: 'error', 
-        text: 'Something went wrong. Please try again.' 
-      });
+      await axios.post(`${config.API_URL}/api/enquiries`, form);
+      setMsg({ ok: true, text: 'Thank you! We have your enquiry and will call you back shortly.' });
+      setForm(blank);
+    } catch {
+      setMsg({ ok: false, text: 'Sorry, that did not go through. Please try again, or message us on WhatsApp.' });
     } finally {
-      setIsSubmitting(false);
+      setBusy(false);
     }
   };
 
-  if (!banquetData) return (
-    <div className="min-h-screen flex items-center justify-center bg-white">
-      <div className="w-12 h-12 border-4 border-[#BFA37E] border-t-transparent rounded-full animate-spin"></div>
-    </div>
-  );
-
-  const eventTypes = [
-    { icon: <GraduationCap className="w-6 h-6" />, title: 'Corporate Meetings & Conferences', note: 'Seminars, workshops & team off-sites' },
-    { icon: <Heart className="w-6 h-6" />, title: 'Engagement & Wedding Ceremonies', note: 'Grand celebrations & intimate rituals' },
-    { icon: <Cake className="w-6 h-6" />, title: 'Birthday & Anniversary Celebrations', note: 'Milestone moments with family' },
-    { icon: <Users className="w-6 h-6" />, title: 'Family Functions & Gatherings', note: 'Traditional poojas & family get-togethers' },
-    { icon: <PartyPopper className="w-6 h-6" />, title: 'Social Parties & Celebrations', note: 'Cocktail nights & theme parties' },
-    { icon: <Briefcase className="w-6 h-6" />, title: 'Product Launches & Brand Events', note: 'Press meets & corporate gala nights' },
-  ];
-
-  const highlights = [
-    { icon: <Wind className="w-5 h-5 text-[#BFA37E]" />, label: 'Full AC', active: banquetData.airConditioning },
-    { icon: <Tv className="w-5 h-5 text-[#BFA37E]" />, label: 'AV Equipment', active: banquetData.avEquipment },
-    { icon: <Utensils className="w-5 h-5 text-[#BFA37E]" />, label: 'In-House Catering', active: true },
-    { icon: <Car className="w-5 h-5 text-[#BFA37E]" />, label: 'Ample Parking', active: true },
-  ];
-
-  const groupedGallery = galleryImages.reduce((acc, img) => {
-    if (!acc[img.category]) acc[img.category] = [];
-    acc[img.category].push(img);
-    return acc;
-  }, {});
-
+  const today = new Date().toISOString().slice(0, 10);
   return (
-    <div className="min-h-screen flex flex-col bg-white overflow-x-hidden">
-      <header className="fixed top-0 z-[200] w-full">
-        <TopBar />
-        <Navbar />
-      </header>
-
-      <main className="flex-grow">
-        {/* Hero Section */}
-        <section className="relative min-h-[125vh] flex items-center justify-center overflow-hidden pt-20">
-          <AnimatePresence mode="wait">
-            <motion.div 
-              key={currentSlide}
-              initial={{ opacity: 0, scale: 1.1 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 1.5 }}
-              className="absolute inset-0"
-            >
-              <img 
-                src="/banquet_main.jpg" 
-                className="w-full h-full object-cover" 
-                alt="Hero"
-              />
-              <div className="absolute inset-0 bg-black/40"></div>
-            </motion.div>
-          </AnimatePresence>
-          
-          <div className="relative z-10 text-center px-6 max-w-5xl">
-            <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8 }}>
-              <span className="text-[10px] font-bold text-[#BFA37E] uppercase tracking-[0.6em] mb-6 block">Grand Celebrations</span>
-              <h1 className="text-5xl md:text-8xl font-serif font-bold text-white mb-8 leading-tight uppercase tracking-tight">
-                {banquetData.title}
-              </h1>
-              <p className="text-xl md:text-2xl text-white/90 font-serif italic max-w-3xl mx-auto">{banquetData.subHeadline}</p>
-            </motion.div>
-          </div>
-
-          <div className="absolute right-8 top-1/2 -translate-y-1/2 hidden lg:flex flex-col gap-6 z-20">
-            <button className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-[#000000] hover:bg-[#BFA37E] hover:text-white transition-all shadow-lg"><Instagram size={18} /></button>
-            <button className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-[#000000] hover:bg-[#BFA37E] hover:text-white transition-all shadow-lg"><Youtube size={18} /></button>
-          </div>
-        </section>
-
-        {/* Section 1: Hall Overview */}
-        <section className="py-24 px-6 lg:px-24 bg-[#FDFBF7]">
-          <div className="max-w-7xl mx-auto">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-20 items-center">
-              <div className="space-y-12">
-                <div>
-                  <span className="text-[10px] font-bold text-[#BFA37E] uppercase tracking-[0.4em] mb-4 block">Elegance Redefined</span>
-                  <h2 className="text-4xl md:text-6xl font-serif font-bold mb-8 text-[#000000]">Our Banquet Hall</h2>
-                  <p className="text-slate-600 text-lg leading-relaxed font-light">
-                    Step into a world of sophisticated grandeur. Our banquet hall is a masterpiece of design, offering an unparalleled venue for your most precious moments.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-6">
-                  {[
-                    { icon: <Users />, label: 'Capacity', value: `${banquetData.capacityTheatre} - ${banquetData.capacityBanquet}` },
-                    { icon: <Maximize />, label: 'Size', value: `${banquetData.dimensions} sq.ft` },
-                    { icon: <Sun />, label: 'Lighting', value: banquetData.naturalLight ? 'Natural' : 'Ambient' },
-                    { icon: <Car />, label: 'Parking', value: `${banquetData.parking} Slots` }
-                  ].map((item, i) => (
-                    <div key={i} className="p-6 bg-white border border-slate-100 shadow-sm">
-                      <div className="text-[#BFA37E] mb-4">{item.icon}</div>
-                      <h4 className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">{item.label}</h4>
-                      <p className="text-lg font-serif font-bold text-[#000000]">{item.value}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="relative">
-                <div className="grid grid-cols-2 gap-4">
-                  {banquetData.overviewPhotos?.slice(0, 4).map((photo, i) => (
-                    <motion.div 
-                      key={i}
-                      initial={{ opacity: 0, scale: 0.9 }}
-                      whileInView={{ opacity: 1, scale: 1 }}
-                      transition={{ delay: i * 0.1 }}
-                      className={`relative aspect-square border-[12px] border-white shadow-2xl overflow-hidden rounded-sm ${i === 1 || i === 2 ? 'translate-y-8' : ''}`}
-                    >
-                      <img src={`${config.API_URL}${photo}`} className="w-full h-full object-cover" alt="Overview" />
-                    </motion.div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Section 2: Event Types */}
-        <section className="py-24 bg-[#000000] text-white">
-          <div className="max-w-7xl mx-auto px-6">
-            <div className="text-center mb-20">
-              <span className="text-[10px] font-bold text-[#BFA37E] uppercase tracking-[0.4em] mb-4 block">Events We Host</span>
-              <h2 className="text-4xl md:text-5xl font-serif font-bold">Perfect for Every Occasion</h2>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-              {eventTypes.map((event, i) => (
-                <motion.div 
-                  key={i}
-                  whileHover={{ y: -10 }}
-                  className="group p-10 bg-white/5 border border-white/10 rounded-sm hover:bg-[#BFA37E] transition-all duration-500"
-                >
-                  <div className="w-14 h-14 bg-[#BFA37E] group-hover:bg-white flex items-center justify-center rounded-sm mb-8 transition-colors">
-                    <div className="text-white group-hover:text-[#BFA37E]">{event.icon}</div>
-                  </div>
-                  <h3 className="text-xl font-serif font-bold mb-4">{event.title}</h3>
-                  <p className="text-white/60 group-hover:text-white/90 leading-relaxed">{event.note}</p>
-                </motion.div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* Section 3: Catering */}
-        <section className="py-24 px-6 md:px-24 bg-white">
-          <div className="max-w-7xl mx-auto">
-            <div className="flex flex-col lg:flex-row gap-20 items-center">
-              <div className="lg:w-1/2">
-                <div className="relative rounded-sm overflow-hidden shadow-2xl">
-                  <img src="https://images.unsplash.com/photo-1555244162-803834f70033?auto=format&fit=crop&q=80&w=1200" alt="Catering" className="w-full aspect-[4/5] object-cover" />
-                  <div className="absolute inset-0 bg-black/30"></div>
-                </div>
-              </div>
-              
-              <div className="lg:w-1/2 space-y-10">
-                <div>
-                  <span className="text-[10px] font-bold text-[#BFA37E] uppercase tracking-[0.4em] mb-4 block">Taste of Perfection</span>
-                  <h2 className="text-4xl md:text-5xl font-serif font-bold mb-8 text-[#000000]">In-House Catering</h2>
-                  <p className="text-slate-600 text-lg leading-relaxed italic border-l-4 border-[#BFA37E] pl-6 py-2">
-                    "Our experienced kitchen team serves authentic Indian cuisine with a focus on quality and hygiene."
-                  </p>
-                </div>
-
-                <div className="space-y-8">
-                  <div>
-                    <h4 className="text-[10px] font-bold text-[#000000] uppercase tracking-widest mb-4 flex items-center gap-2"><Coffee size={14} className="text-[#BFA37E]" /> Meal Options Available</h4>
-                    <div className="flex flex-wrap gap-3">
-                      {['Breakfast', 'Lunch', 'High Tea', 'Dinner', 'Cocktail Snacks'].map((opt) => (
-                        <span key={opt} className="px-5 py-2 border border-slate-100 bg-[#FDFBF7] text-[10px] font-bold uppercase tracking-widest text-slate-500">{opt}</span>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <h4 className="text-[10px] font-bold text-[#000000] uppercase tracking-widest mb-4 flex items-center gap-2"><Pizza size={14} className="text-[#BFA37E]" /> Cuisine Types</h4>
-                    <div className="flex flex-wrap gap-3">
-                      {['North Indian', 'South Indian', 'Chinese', 'Continental'].map((type) => (
-                        <span key={type} className="flex items-center gap-2 px-5 py-2 bg-[#BFA37E]/10 text-[#BFA37E] text-[10px] font-bold uppercase tracking-widest font-bold">
-                          <CheckCircle2 size={12} /> {type}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-                
-                <div className="pt-8 border-t border-slate-100">
-                  <div className="flex items-center gap-4 p-4 bg-[#FDFBF7] border border-[#BFA37E]/20">
-                    <Award size={24} className="text-[#BFA37E]" />
-                    <p className="text-[11px] font-bold text-[#000000] uppercase tracking-widest">Custom menus available on request. Contact for per-head pricing.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Photo Gallery Sections */}
-        <section className="py-24 bg-[#FDFBF7]">
-          <div className="max-w-7xl mx-auto px-6 lg:px-24">
-            {Object.entries(groupedGallery).map(([category, images]) => (
-              <div key={category} className="mb-32 last:mb-0">
-                <div className="text-center mb-16">
-                  <h2 className="text-4xl font-serif font-bold text-[#000000] uppercase tracking-widest mb-4">{category}</h2>
-                  <div className="h-[2px] w-24 bg-[#BFA37E] mx-auto opacity-30" />
-                </div>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
-                  {images.map((img, i) => (
-                    <motion.div 
-                      key={img._id}
-                      whileHover={{ y: -10 }}
-                      className="group relative bg-white border-[1px] border-slate-100 p-3 shadow-lg hover:shadow-2xl transition-all duration-500 cursor-pointer"
-                      onClick={() => setSelectedImage(img)}
-                    >
-                      <div className="aspect-[4/3] overflow-hidden relative border-4 border-white">
-                        <img src={`${config.API_URL}${img.imageUrl}`} className="w-full h-full object-cover" alt={img.title} />
-                      </div>
-                      <div className="mt-6 text-center">
-                        <h4 className="text-lg font-serif text-[#000000]">{img.title}</h4>
-                      </div>
-                    </motion.div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Enquiry Form */}
-        <section id="book" className="py-24 px-6 lg:px-24 bg-white">
-          <div className="max-w-4xl mx-auto bg-white p-10 md:p-20 shadow-2xl border border-slate-100 relative">
-            <div className="text-center mb-16">
-              <h2 className="text-4xl font-serif font-bold text-[#000000] mb-4 uppercase tracking-tighter">Plan Your Event</h2>
-              <div className="h-[1px] w-20 bg-[#BFA37E] mx-auto" />
-            </div>
-            
-            <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              <div className="space-y-2">
-                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Full Name</label>
-                <input required name="fullName" value={formData.fullName} onChange={handleInputChange} className="w-full bg-[#FDFBF7] border border-slate-100 p-4 text-xs font-bold focus:outline-none focus:border-[#BFA37E]" placeholder="Your Name" />
-              </div>
-              <div className="space-y-2">
-                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Mobile Number</label>
-                <input required name="mobileNumber" value={formData.mobileNumber} onChange={handleInputChange} className="w-full bg-[#FDFBF7] border border-slate-100 p-4 text-xs font-bold focus:outline-none focus:border-[#BFA37E]" placeholder="+91 00000 00000" />
-              </div>
-              <div className="space-y-2">
-                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Email Address</label>
-                <input required type="email" name="emailAddress" value={formData.emailAddress} onChange={handleInputChange} className="w-full bg-[#FDFBF7] border border-slate-100 p-4 text-xs font-bold focus:outline-none focus:border-[#BFA37E]" placeholder="email@example.com" />
-              </div>
-              <div className="space-y-2">
-                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Event Type</label>
-                <select name="eventType" value={formData.eventType} onChange={handleInputChange} className="w-full bg-[#FDFBF7] border border-slate-100 p-4 text-xs font-bold focus:outline-none focus:border-[#BFA37E]">
-                  <option>Corporate</option>
-                  <option>Wedding</option>
-                  <option>Birthday</option>
-                  <option>Social</option>
-                  <option>Other</option>
-                </select>
-              </div>
-              <div className="space-y-2">
-                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Preferred Date</label>
-                <input required type="date" name="preferredDate" value={formData.preferredDate} onChange={handleInputChange} className="w-full bg-[#FDFBF7] border border-slate-100 p-4 text-xs font-bold focus:outline-none focus:border-[#BFA37E]" />
-              </div>
-              <div className="space-y-2">
-                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">No. of Guests</label>
-                <input required type="number" name="noOfGuests" value={formData.noOfGuests} onChange={handleInputChange} className="w-full bg-[#FDFBF7] border border-slate-100 p-4 text-xs font-bold focus:outline-none focus:border-[#BFA37E]" placeholder="e.g. 150" />
-              </div>
-              <div className="md:col-span-2 space-y-2">
-                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Meal Requirement</label>
-                <select name="mealRequirement" value={formData.mealRequirement} onChange={handleInputChange} className="w-full bg-[#FDFBF7] border border-slate-100 p-4 text-xs font-bold focus:outline-none focus:border-[#BFA37E]">
-                  <option>Veg Only</option>
-                  <option>No Catering Needed</option>
-                </select>
-              </div>
-              <div className="md:col-span-2 space-y-2">
-                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Special Requirements</label>
-                <textarea name="specialRequirements" value={formData.specialRequirements} onChange={handleInputChange} className="w-full bg-[#FDFBF7] border border-slate-100 p-4 text-xs font-bold focus:outline-none focus:border-[#BFA37E]" rows="4" placeholder="Any specific needs..." />
-              </div>
-              <div className="md:col-span-2 pt-6">
-                <button disabled={isSubmitting} className="w-full bg-[#000000] text-white py-6 text-xs font-bold uppercase tracking-[0.3em] hover:bg-[#BFA37E] transition-all duration-500 disabled:opacity-50">
-                  {isSubmitting ? 'Processing...' : 'Submit Enquiry'}
-                </button>
-                {submitMessage.text && <p className={`mt-6 text-center text-[10px] font-bold uppercase tracking-widest ${submitMessage.type === 'success' ? 'text-green-600' : 'text-red-600'}`}>{submitMessage.text}</p>}
-              </div>
-            </form>
-          </div>
-        </section>
-      </main>
-
-      <Footer />
-      
-      {/* Lightbox */}
-      <AnimatePresence>
-        {selectedImage && (
-          <motion.div 
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[300] bg-black/95 flex items-center justify-center p-10"
-            onClick={() => setSelectedImage(null)}
-          >
-            <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} className="max-w-5xl max-h-full">
-              <img src={`${config.API_URL}${selectedImage.imageUrl}`} className="max-w-full max-h-[80vh] object-contain shadow-2xl border-4 border-white" alt="Full" />
-              <div className="mt-8 text-center text-white">
-                <p className="text-[10px] font-bold text-[#BFA37E] uppercase tracking-[0.4em] mb-2">{selectedImage.category}</p>
-                <h3 className="text-2xl font-serif">{selectedImage.title}</h3>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-    </div>
+    <form onSubmit={submit} className="grid gap-5 sm:grid-cols-2">
+      <label className="block"><span className="field-label">Your name *</span><input required className="field" name="fullName" autoComplete="name" value={form.fullName} onChange={set('fullName')} /></label>
+      <label className="block"><span className="field-label">Mobile number *</span><input required className="field" type="tel" inputMode="tel" name="mobileNumber" autoComplete="tel" value={form.mobileNumber} onChange={set('mobileNumber')} /></label>
+      <label className="block"><span className="field-label">Email *</span><input required className="field" type="email" name="emailAddress" autoComplete="email" value={form.emailAddress} onChange={set('emailAddress')} /></label>
+      <label className="block"><span className="field-label">Type of event *</span>
+        <select className="field" name="eventType" value={form.eventType} onChange={set('eventType')}>
+          {['Birthday', 'Anniversary', 'Wedding', 'Corporate', 'Social', 'Other'].map((o) => <option key={o}>{o}</option>)}
+        </select>
+      </label>
+      <label className="block"><span className="field-label">Preferred date *</span><input required className="field" type="date" min={today} name="preferredDate" value={form.preferredDate} onChange={set('preferredDate')} /></label>
+      <label className="block"><span className="field-label">Number of guests *</span><input required className="field" type="number" min="1" inputMode="numeric" name="noOfGuests" value={form.noOfGuests} onChange={set('noOfGuests')} /></label>
+      <label className="block sm:col-span-2"><span className="field-label">Food</span>
+        <select className="field" name="mealRequirement" value={form.mealRequirement} onChange={set('mealRequirement')}>
+          <option>Veg Only</option>
+          <option>No Catering Needed</option>
+        </select>
+      </label>
+      <label className="block sm:col-span-2"><span className="field-label">Anything else we should know?</span>
+        <textarea className="field" rows={4} name="specialRequirements" value={form.specialRequirements} onChange={set('specialRequirements')} placeholder="Décor, cake, music, timings…" />
+      </label>
+      {msg && <p role="status" className={`sm:col-span-2 rounded-xl px-4 py-3 text-[15px] ${msg.ok ? 'bg-sage' : 'bg-red-50 text-red-800'}`}>{msg.text}</p>}
+      <div className="sm:col-span-2 flex flex-wrap items-center gap-4 pt-2">
+        <button type="submit" disabled={busy} className="pill-clay">{busy ? <><Loader2 size={16} className="animate-spin" /> Sending…</> : 'Send enquiry'}</button>
+        <a href={waLink('Hi, I want to ask about booking the banquet hall.')} target="_blank" rel="noopener noreferrer" className="link-line text-[15px]">or ask on WhatsApp</a>
+      </div>
+    </form>
   );
 };
 
-export default BanquetPage;
+const Banquet = () => {
+  const { data: hall } = useApi('/api/banquet', null);
+  const { data: gallery } = useApi('/api/event-gallery', []);
+  const [viewer, setViewer] = useState(null);
+
+  const hero = hall?.heroImages?.find(isWebImage);
+  const photos = (Array.isArray(gallery) ? gallery : [])
+    .filter((g) => isWebImage(g.imageUrl) && !/interior|room/i.test(`${g.category} ${g.title}`))
+    .map((g) => ({ src: mediaUrl(g.imageUrl), alt: g.title, caption: g.title }));
+  const stats = [
+    ['Seated guests', hall?.capacityBanquet],
+    ['Theatre style', hall?.capacityTheatre],
+    ['Area', hall?.dimensions ? `${hall.dimensions} sq ft` : null],
+    ['Parking', hall?.parking ? `${hall.parking} cars` : null],
+  ].filter(([, v]) => v);
+  const perks = [
+    hall?.airConditioning !== false && 'Fully air-conditioned hall',
+    'In-house catering',
+    hall?.avEquipment && 'Sound & projector',
+    'Décor on request',
+    'Rooms for your guests',
+    hall?.naturalLight && 'Natural daylight',
+  ].filter(Boolean);
+
+  useSeo({
+    title: 'Banquet Hall in Bhopal for Birthdays, Parties & Meetings | Hotel Bhopal Inn',
+    description: 'Book the air-conditioned banquet hall at Hotel Bhopal Inn, Danish Nagar, Bhopal for birthdays, anniversaries, family functions and corporate meetings, with in-house veg catering.',
+    path: '/banquet',
+    image: PHOTOS.banquet,
+    schema: [
+      breadcrumbSchema([['Home', '/'], ['Banquet & Events', '/banquet']]),
+      {
+        '@context': 'https://schema.org', '@type': 'EventVenue', name: `${HOTEL.name} Banquet Hall`,
+        containedInPlace: { '@id': `${HOTEL.url}/#hotel` }, telephone: HOTEL.phone,
+        maximumAttendeeCapacity: Number(hall?.capacityTheatre) || undefined,
+      },
+    ],
+  });
+
+  return (
+    <SiteLayout overlay>
+      <PageHero image={hero ? mediaUrl(hero) : PHOTOS.banquet} eyebrow="Celebrate" title="Banquet & Events">
+        {hall?.subHeadline || 'From family celebrations to business meetings, we make every event memorable.'}
+      </PageHero>
+
+      <section className="section">
+        <div className="wrap">
+          <SectionIntro title="A warm hall for the days that matter">
+            <p>Our banquet hall is made for gatherings of every size. Tell us the occasion and the number of guests, and our team will take care of the seating, food and décor, so you can enjoy the day.</p>
+          </SectionIntro>
+          {stats.length > 0 && (
+            <Reveal>
+              <dl className="mx-auto mt-16 grid max-w-4xl grid-cols-2 gap-8 border-y border-line py-8 text-center sm:grid-cols-4">
+                {stats.map(([k, v]) => <div key={k}><dt className="text-[13px] text-ink-soft">{k}</dt><dd className="mt-1 font-display text-[28px] sm:text-[34px]">{v}</dd></div>)}
+              </dl>
+            </Reveal>
+          )}
+          <ul className="mx-auto mt-10 flex max-w-4xl flex-wrap justify-center gap-x-8 gap-y-3 text-[15px]">
+            {perks.map((p) => <li key={p} className="flex items-center gap-2"><Check size={16} strokeWidth={1.75} className="text-clay" /> {p}</li>)}
+          </ul>
+        </div>
+      </section>
+
+      <section className="section bg-sand" aria-labelledby="events-h">
+        <div className="wrap">
+          <SectionIntro eyebrow="Events we host" title={<span id="events-h">Perfect for every occasion</span>} />
+          <ul className="mt-16 grid gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-3">
+            {EVENTS.map((ev, i) => (
+              <Reveal as="li" key={ev.title} delay={(i % 3) * 0.06} className="text-center">
+                <ev.icon size={44} strokeWidth={0.9} className="mx-auto" aria-hidden="true" />
+                <h3 className="display-sm mt-5">{ev.title}</h3>
+                <p className="mt-2 text-[16px] text-ink-soft">{ev.note}</p>
+              </Reveal>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <section className="section" aria-labelledby="food-h">
+        <div className="wrap grid items-center gap-12 lg:grid-cols-2 lg:gap-20">
+          <Reveal className="relative aspect-[4/3] overflow-hidden rounded-[28px] lg:order-2">
+            <img src={PHOTOS.buffet} alt="Buffet counter set up in the banquet hall" loading="lazy" className="img-cover" />
+          </Reveal>
+          <div>
+            <SectionIntro align="left" eyebrow="In-house catering" title={<span id="food-h">Food your guests will remember</span>}>
+              <p>{hall?.cateringDescription || 'Our kitchen serves fresh, home-style Indian food with a focus on quality and hygiene.'} Custom menus on request; ask us for per-plate prices.</p>
+            </SectionIntro>
+            {(hall?.cuisineTypes?.length > 0 || hall?.mealOptions?.length > 0) && (
+              <Reveal><p className="mt-6 text-[15px] text-ink-soft">{[...(hall.cuisineTypes || []), ...(hall.mealOptions || [])].join(' · ')}</p></Reveal>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {photos.length > 0 && (
+        <section className="pb-24 sm:pb-32" aria-label="Event photos">
+          <div className="wrap grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+            {photos.slice(0, 6).map((p, i) => (
+              <button key={p.src} type="button" onClick={() => setViewer(i)} className="group relative aspect-[4/3] overflow-hidden rounded-[22px] bg-sand" aria-label={`Open photo: ${p.alt}`}>
+                <img src={p.src} alt={p.alt} loading="lazy" className="img-cover transition-transform duration-700 group-hover:scale-[1.04]" />
+              </button>
+            ))}
+          </div>
+          <Lightbox items={photos} index={viewer} onChange={setViewer} />
+        </section>
+      )}
+
+      <section id="enquire" className="section bg-sage scroll-mt-20" aria-labelledby="enq-h">
+        <div className="wrap grid gap-12 lg:grid-cols-[1fr_1.4fr] lg:gap-20">
+          <SectionIntro align="left" eyebrow="Plan your event" title={<span id="enq-h">Tell us about your day</span>}>
+            <p>Share a few details and we will call you back with availability and a quote.</p>
+            <p className="text-[16px]">Prefer to talk? Call <a className="link-line" href={`tel:${HOTEL.phone}`}>{HOTEL.phoneLabel}</a>.</p>
+          </SectionIntro>
+          <Reveal className="rounded-[28px] bg-ivory p-6 sm:p-10"><EnquiryForm /></Reveal>
+        </div>
+      </section>
+    </SiteLayout>
+  );
+};
+
+export default Banquet;
