@@ -173,6 +173,8 @@ const BookingSchema = new mongoose.Schema({
         by: String,
         at: { type: Date, default: Date.now }
     }],
+    // Website bookings: random key that lets the guest see their own confirmation page without signing in.
+    publicToken: { type: String, default: '', select: false },
     // Set when the "New Booking Alert" email was sent, so it goes out only once.
     adminNotifiedAt: { type: Date, default: null }
 }, { timestamps: true });

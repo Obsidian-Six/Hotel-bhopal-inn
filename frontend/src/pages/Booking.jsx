@@ -1,1019 +1,523 @@
-import React, { useEffect, useState, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import Navbar from "@/components/layout/Navbar";
-import Footer from "@/components/layout/Footer";
-import TopBar from "@/components/layout/TopBar";
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import axios from 'axios';
 import {
-  Lock,
-  Mail,
-  Phone,
-  MapPin,
-  Star,
-  Plus,
-  Minus,
-  Users,
-  ChevronDown,
-} from "lucide-react";
-import axios from "axios";
-import config from "../config";
-import { useAuth } from "@/lib/AuthContext";
-import LoginModal from "@/components/layout/LoginModal";
-import { useNavigate, useLocation } from "react-router-dom";
-import { DateRangePicker } from "@/components/ui/date-range-picker";
-import { format } from "date-fns";
+  ArrowLeft, Lock, Star, Check, Loader2, AlertCircle, CalendarDays, Users, Coffee, UtensilsCrossed, BedDouble,
+} from 'lucide-react';
+import Navbar from '@/components/layout/Navbar';
+import Footer from '@/components/layout/Footer';
+import TopBar from '@/components/layout/TopBar';
+import LoginModal from '@/components/layout/LoginModal';
+import { useAuth } from '@/lib/AuthContext';
+import StaySearchBar from '@/components/booking/StaySearchBar';
+import DateStrip from '@/components/booking/DateStrip';
+import RoomResultCard from '@/components/booking/RoomResultCard';
+import {
+  API_BASE, DIRECT_BENEFITS, HOTEL_PHONE, HOTEL_PHONE_LABEL, HOTEL_WHATSAPP, MAX_ADULTS, MAX_CHILDREN,
+  todayYmd, shiftYmd, nightsOf, niceDate, inr, imageUrl, freeCancelUntil, guestsLabel,
+} from '@/components/booking/bookingUtils';
 
-const API_BASE = config.API_URL;
+const PLAN_ICONS = { EP: BedDouble, CP: Coffee, MAP: UtensilsCrossed };
+const isYmd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+const clampInt = (v, lo, hi, dflt) => {
+  const n = parseInt(v, 10);
+  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt;
+};
+
+// Stay from the link (?checkIn=…), or from the homepage widget / room pages (router state), or today + 1 night.
+const initialStay = (params, state) => {
+  const today = todayYmd();
+  let checkIn = params.get('checkIn') || state?.checkIn;
+  let checkOut = params.get('checkOut') || state?.checkOut;
+  if (!isYmd(checkIn) || checkIn < today) checkIn = today;
+  if (!isYmd(checkOut) || checkOut <= checkIn || nightsOf(checkIn, checkOut) > 30) checkOut = shiftYmd(checkIn, 1);
+  return { checkIn, checkOut };
+};
+const initialGuests = (params, state) => ({
+  adults: clampInt(params.get('adults') ?? state?.adults, 1, MAX_ADULTS, 2),
+  children: clampInt(params.get('children') ?? state?.children, 0, MAX_CHILDREN, 0),
+  infants: clampInt(params.get('infants') ?? state?.infants, 0, 3, 0),
+});
 
 const Booking = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
-  const [showGuests, setShowGuests] = useState(false);
-  const guestRef = useRef(null);
+  const [params, setParams] = useSearchParams();
 
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (guestRef.current && !guestRef.current.contains(event.target)) {
-        setShowGuests(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+  const [stay, setStay] = useState(() => initialStay(params, location.state));
+  const [guests, setGuests] = useState(() => initialGuests(params, location.state));
+  const [searched, setSearched] = useState({ ...initialStay(params, location.state), ...initialGuests(params, location.state) });
+  const wantedRoom = useRef(params.get('room') || location.state?.roomId || location.state?.roomType || null);
+
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [days, setDays] = useState([]);
+  const [daysLoading, setDaysLoading] = useState(true);
+
+  const [selection, setSelection] = useState(null); // { room, plan }
+  const [notice, setNotice] = useState('');
+  const resultsRef = useRef(null);
+  const stripRef = useRef(null);
+
+  // ---- search ----
+  const runSearch = useCallback(async (q) => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await axios.get(`${API_BASE}/api/inventory/public/search`, {
+        params: { checkIn: q.checkIn, checkOut: q.checkOut, adults: q.adults, children: q.children },
+      });
+      setResult(res.data);
+    } catch (err) {
+      setResult(null);
+      setError(err.response?.data?.message || 'Could not load rooms. Please refresh, or call us to book.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const updateGuestCount = (type, delta) => {
-    setFormData((prev) => ({
-      ...prev,
-      [type]: Math.max(type === "adults" ? 1 : 0, prev[type] + delta),
-    }));
-  };
-
-  const [formData, setFormData] = useState({
-    title: "--Select--",
-    firstName: "",
-    lastName: "",
-    phone: "",
-    email: "",
-    specialRequests: "",
-    roomCategory: "",
-    checkInDate: "",
-    checkOutDate: "",
-    paymentMethod: "Pay at Hotel",
-    acceptTerms: false,
-    adults: 2,
-    children: 0,
-    infants: 0,
-    plan: "EP", // EP, CP, MAP, AP
-  });
-
-  const [rooms, setRooms] = useState([]);
-  const [selectedRoom, setSelectedRoom] = useState(null);
-  const [status, setStatus] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [calculatedPrice, setCalculatedPrice] = useState(null);
-  const [dateRange, setDateRange] = useState({
-    from: new Date(),
-    to: new Date(new Date().setDate(new Date().getDate() + 1)),
-  });
-
-  // Pre-fill user data if logged in
   useEffect(() => {
-    if (user) {
-      setFormData((prev) => ({
-        ...prev,
-        firstName: user.firstName || prev.firstName,
-        lastName: user.lastName || prev.lastName,
-        email: user.email || prev.email,
-        phone: user.phone || prev.phone,
-      }));
-    } else {
-      // Force login modal
-      setIsLoginModalOpen(true);
-    }
-  }, [user]);
+    runSearch(searched);
+    const next = new URLSearchParams();
+    next.set('checkIn', searched.checkIn);
+    next.set('checkOut', searched.checkOut);
+    next.set('adults', searched.adults);
+    if (searched.children) next.set('children', searched.children);
+    if (searched.infants) next.set('infants', searched.infants);
+    setParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searched, runSearch]);
 
+  // Date strip: a few days around the chosen check-in
   useEffect(() => {
-    window.scrollTo(0, 0);
-    const fetchRooms = async () => {
-      try {
-        const res = await axios.get(`${API_BASE}/api/rooms`);
-        setRooms(res.data);
-        if (res.data.length > 0) {
-          // Check for roomId or roomType (string) in location state
-          let targetId = location.state?.roomId;
-          if (
-            !targetId &&
-            location.state?.roomType &&
-            location.state.roomType !== "All Rooms"
-          ) {
-            const matchedRoom = res.data.find(
-              (r) => r.title === location.state.roomType,
-            );
-            if (matchedRoom) targetId = matchedRoom._id;
-          }
+    const from = shiftYmd(searched.checkIn, -3) < todayYmd() ? todayYmd() : shiftYmd(searched.checkIn, -3);
+    setDaysLoading(true);
+    axios.get(`${API_BASE}/api/inventory/public/calendar`, { params: { from, days: 21 } })
+      .then((r) => setDays(r.data.days || []))
+      .catch(() => setDays([]))
+      .finally(() => setDaysLoading(false));
+  }, [searched.checkIn]);
 
-          const defaultRoomId = targetId || res.data[0]._id;
-          setFormData((prev) => ({ ...prev, roomCategory: defaultRoomId }));
-          setSelectedRoom(
-            res.data.find((r) => r._id === defaultRoomId) || res.data[0],
-          );
-        }
-      } catch (err) {
-        console.error("Error fetching rooms:", err);
-      }
+  // Came from a room page: jump to that room
+  useEffect(() => {
+    if (!result || !wantedRoom.current) return;
+    const w = wantedRoom.current;
+    wantedRoom.current = null;
+    const room = result.rooms.find((r) => r._id === w || r.title === w || r.category === w);
+    if (room) setTimeout(() => document.getElementById(`room-${room._id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+  }, [result]);
+
+  // Page title and description for Google / link previews
+  useEffect(() => {
+    const prevTitle = document.title;
+    document.title = 'Book Hotel Bhopal Inn Direct | Official Site, Live Room Availability, Bhopal';
+    const setMeta = (name, content) => {
+      let m = document.querySelector(`meta[name="${name}"]`);
+      if (!m) { m = document.createElement('meta'); m.setAttribute('name', name); document.head.appendChild(m); }
+      const old = m.getAttribute('content');
+      m.setAttribute('content', content);
+      return () => (old === null ? m.remove() : m.setAttribute('content', old));
     };
-    fetchRooms();
-  }, [location.state]);
+    const undo = setMeta('description', 'Book Hotel Bhopal Inn on the official website. See live room availability and prices, no booking fees, instant confirmation, and pay at hotel on most dates. Danish Nagar, Bhopal.');
+    return () => { document.title = prevTitle; undo(); };
+  }, []);
 
-  // Pre-fill from location state (Home Page Booking Widget)
-  useEffect(() => {
-    if (location.state) {
-      const { checkIn, checkOut, adults, children, infants } = location.state;
-
-      if (checkIn && checkOut) {
-        setDateRange({
-          from: new Date(checkIn),
-          to: new Date(checkOut),
-        });
-      }
-
-      if (
-        adults !== undefined ||
-        children !== undefined ||
-        infants !== undefined
-      ) {
-        setFormData((prev) => ({
-          ...prev,
-          adults: adults !== undefined ? adults : prev.adults,
-          children: children !== undefined ? children : prev.children,
-          infants: infants !== undefined ? infants : prev.infants,
-        }));
-      }
-    }
-  }, [location.state]);
-
-  // Update formData when dateRange changes
-  useEffect(() => {
-    if (dateRange?.from && dateRange?.to) {
-      setFormData((prev) => ({
-        ...prev,
-        checkInDate: format(dateRange.from, "yyyy-MM-dd"),
-        checkOutDate: format(dateRange.to, "yyyy-MM-dd"),
-      }));
-    }
-  }, [dateRange]);
-
-  useEffect(() => {
-    if (formData.roomCategory) {
-      const room = rooms.find((r) => r._id === formData.roomCategory);
-      setSelectedRoom(room);
-    }
-
-    if (
-      formData.roomCategory &&
-      formData.checkInDate &&
-      formData.checkOutDate
-    ) {
-      const checkIn = new Date(formData.checkInDate);
-      const checkOut = new Date(formData.checkOutDate);
-      if (checkIn < checkOut) {
-        axios
-          .post(`${API_BASE}/api/inventory/calculate-price`, {
-            roomCategory: formData.roomCategory,
-            checkInDate: formData.checkInDate,
-            checkOutDate: formData.checkOutDate,
-          })
-          .then((res) => setCalculatedPrice(res.data))
-          .catch((err) => console.error(err));
-      } else {
-        setCalculatedPrice(null);
-      }
-    } else {
-      setCalculatedPrice(null);
-    }
-  }, [
-    formData.roomCategory,
-    formData.checkInDate,
-    formData.checkOutDate,
-    rooms,
-  ]);
-
-  const handleChange = (e) => {
-    const value =
-      e.target.type === "checkbox" ? e.target.checked : e.target.value;
-    setFormData({ ...formData, [e.target.name]: value });
+  const doSearch = (s = stay, g = guests) => {
+    setSelection(null);
+    setNotice('');
+    setSearched({ ...s, ...g });
+    setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
 
-  const handlePhonePePayment = async (bookingId, amount) => {
-    try {
-      setStatus("Redirecting to PhonePe gateway...");
-      const res = await axios.post(`${API_BASE}/api/bookings/phonepe-pay`, {
-        bookingId,
-        amount,
-      });
-
-      if (res.data && res.data.redirectUrl) {
-        window.location.href = res.data.redirectUrl;
-      } else {
-        setStatus("Failed to get payment link from PhonePe.");
-        setLoading(false);
-      }
-    } catch (err) {
-      console.error(err);
-      setStatus(
-        err.response?.data?.message || "Failed to initiate PhonePe payment.",
-      );
-      setLoading(false);
-    }
+  const pickStripDay = (date) => {
+    const n = Math.max(1, nightsOf(searched.checkIn, searched.checkOut));
+    const s = { checkIn: date, checkOut: shiftYmd(date, n) };
+    setStay(s);
+    doSearch(s, guests);
   };
 
-  const calculateExtraCharges = () => {
-    let extra = 0;
-    const nights = calculatedPrice?.nights || 1;
-
-    // Adult charges based on plan
-    const adultRate =
-      formData.plan === "EP" ? 400 : formData.plan === "CP" ? 800 : 1000;
-    if (formData.adults > 2) {
-      extra += (formData.adults - 2) * adultRate * nights;
-    }
-
-    // Child (5-11)
-    if (formData.children > 0) {
-      extra += formData.children * 300 * nights;
-    }
-
-    return extra;
+  const reserve = (room) => {
+    setSelection({ room });
+    setNotice('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Base Room Price adjustment based on plan
-  const getBaseRoomPrice = () => {
-    let base =
-      calculatedPrice?.totalPrice || selectedRoom?.details?.startingPrice || 0;
-
-    // Plan adjustments (approximate based on user table)
-    if (formData.plan === "CP") {
-      const nights = calculatedPrice?.nights || 1;
-      base += 400 * nights;
-    } else if (formData.plan === "MAP") {
-      const nights = calculatedPrice?.nights || 1;
-      base += 800 * nights;
-    } else if (formData.plan === "AP") {
-      const nights = calculatedPrice?.nights || 1;
-      base += 1200 * nights;
-    }
-
-    return base;
-  };
-
-  const finalRoomPrice = getBaseRoomPrice();
-  const extraCharges = calculateExtraCharges();
-  const finalPrice = finalRoomPrice + extraCharges;
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!user) {
-      setIsLoginModalOpen(true);
-      setStatus("Please sign in to complete your booking.");
-      return;
-    }
-
-    if (!formData.acceptTerms) {
-      setStatus("Please accept the terms and policies.");
-      return;
-    }
-
-    setLoading(true);
-    setStatus("");
-
-    try {
-      const payload = {
-        user: user ? user._id : null,
-        guestDetails: {
-          title: formData.title !== "--Select--" ? formData.title : "",
-          firstName: formData.firstName,
-          lastName: formData.lastName,
-          phone: formData.phone,
-          email: formData.email,
-          specialRequests: formData.specialRequests,
-          occupancy: {
-            adults: formData.adults,
-            children: formData.children,
-            infants: formData.infants,
-          },
-          plan: formData.plan,
-        },
-        roomCategory: formData.roomCategory,
-        checkInDate: formData.checkInDate,
-        checkOutDate: formData.checkOutDate,
-        source: "Website",
-        financials: {
-          totalAmount: finalPrice,
-          amountPaid: 0,
-          balance: finalPrice,
-          paymentMode:
-            formData.paymentMethod === "PhonePe" ? "Pending" : "Pay at Hotel",
-          extraCharges: [
-            {
-              description: `Extra Persons (${formData.adults - 1} Adult, ${formData.children} Child)`,
-              amount: extraCharges,
-              source: "Booking",
-            },
-          ],
-        },
-      };
-
-      const res = await axios.post(`${API_BASE}/api/bookings`, payload);
-
-      if (formData.paymentMethod === "PhonePe") {
-        handlePhonePePayment(res.data._id, finalPrice);
-      } else {
-        // Send Notifications via Backend
-        try {
-          await axios.post(`${API_BASE}/api/bookings/${res.data._id}/notify`);
-        } catch (nErr) {
-          console.warn("Notification failed", nErr);
-        }
-
-        setStatus(
-          "Booking Request Sent Successfully! You can pay at the hotel.",
-        );
-        setLoading(false);
-        setTimeout(() => navigate("/my-bookings"), 2000);
-      }
-    } catch (err) {
-      console.error(err);
-      setStatus("Failed to send booking request. Please try again.");
-      setLoading(false);
-    }
-  };
+  const nights = result?.nights || nightsOf(searched.checkIn, searched.checkOut);
+  const available = result?.rooms?.filter((r) => r.available) || [];
+  const cheapest = available.length ? Math.min(...available.map((r) => r.plans[0]?.perNight || Infinity)) : null;
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FDFBF7]">
+    <div className="min-h-screen flex flex-col bg-[#F7F4EF]">
       <header className="fixed top-0 z-[200] w-full">
         <TopBar />
-        <Navbar />
+        <Navbar light />
       </header>
 
-      <main className="flex-grow pt-32 pb-24">
-        <div className="container mx-auto px-4 max-w-6xl">
-          {status.includes("Successfully") ? (
-            <div className="bg-white p-12 text-center shadow-md border border-green-200">
-              <h2 className="text-3xl text-green-600 mb-4 font-serif">
-                Success!
-              </h2>
-              <p>{status}</p>
-              <p className="text-sm text-slate-500 mt-4">
-                Redirecting you to your bookings...
-              </p>
-            </div>
-          ) : (
-            <div className="flex flex-col lg:flex-row gap-8">
-              {/* Left Column - Guest Information */}
-              <div className="flex-grow">
-                <div className="bg-[#fcf8f2] border border-[#e6d9c6] p-4 flex justify-between items-center mb-6">
-                  <span className="text-sm text-slate-700">
-                    Not ready to submit your reservation?
-                  </span>
-                  <button className="bg-[#665038] text-white px-4 py-2 text-xs font-bold uppercase hover:bg-[#4a3928]">
-                    Save for Later
-                  </button>
-                </div>
+      <main className="flex-grow pt-28 md:pt-32 pb-20">
+        {selection ? (
+          <CheckoutStep
+            key={selection.room._id}
+            selection={selection}
+            stay={{ checkIn: searched.checkIn, checkOut: searched.checkOut }}
+            guests={{ adults: searched.adults, children: searched.children, infants: searched.infants }}
+            nights={nights}
+            user={user}
+            onBack={() => setSelection(null)}
+            onSoldOut={(msg) => {
+              setSelection(null);
+              setNotice(msg);
+              runSearch(searched);
+            }}
+            navigate={navigate}
+          />
+        ) : (
+          <>
+            {/* Search */}
+            <section className="container mx-auto px-4 max-w-6xl">
+              <div className="pt-4 pb-6 md:pb-8">
+                <h1 className="text-3xl md:text-4xl font-serif font-bold text-slate-900">Book Hotel Bhopal Inn</h1>
+                <p className="text-sm text-slate-600 mt-1">Official website · live availability · no booking fees</p>
+              </div>
+              <StaySearchBar
+                stay={stay}
+                guests={guests}
+                onStayChange={(s) => { setStay(s); doSearch(s, guests); }}
+                onGuestsChange={setGuests}
+                onSearch={() => doSearch()}
+              />
+            </section>
 
-                <div className="mb-6 flex items-center gap-4">
-                  <h2 className="text-xl font-serif text-[#665038] font-bold">
-                    Guest Information
+            {/* Why book direct */}
+            <section className="container mx-auto px-4 max-w-6xl mt-4">
+              <ul className="flex flex-wrap gap-x-6 gap-y-2 text-xs font-semibold text-slate-700">
+                {DIRECT_BENEFITS.map((b) => (
+                  <li key={b.key} className="flex items-center gap-1.5"><Check size={14} className="text-emerald-600" /> {b.title}</li>
+                ))}
+              </ul>
+            </section>
+
+            {/* Date strip */}
+            <section ref={stripRef} className="container mx-auto px-4 max-w-6xl mt-8 scroll-mt-32">
+              <div className="text-xs text-slate-500 mb-2">Lowest price per night · tap a date to change</div>
+              <DateStrip days={days} loading={daysLoading} checkIn={searched.checkIn} checkOut={searched.checkOut} onPick={pickStripDay} />
+            </section>
+
+            {/* Results */}
+            <section ref={resultsRef} className="container mx-auto px-4 max-w-6xl mt-8 scroll-mt-32">
+              <div className="flex flex-wrap items-end justify-between gap-2 mb-4">
+                <div>
+                  <h2 className="text-xl md:text-2xl font-serif font-bold text-slate-900">
+                    {loading ? 'Checking live availability…' : `${available.length} of ${result?.rooms?.length || 0} room types available`}
                   </h2>
-                  <span className="text-slate-400">- OR -</span>
-                  {!user && (
-                    <button
-                      onClick={() => setIsLoginModalOpen(true)}
-                      className="bg-[#665038] text-white px-4 py-2 text-xs font-bold flex items-center gap-2 hover:bg-[#4a3928]"
-                    >
-                      <Lock size={14} /> Sign In To Book Faster
-                    </button>
-                  )}
-                  {user && (
-                    <span className="text-sm text-green-600 font-bold flex items-center gap-2">
-                      <Lock size={14} /> Signed in securely as {user.firstName}
-                    </span>
-                  )}
+                  <p className="text-xs text-slate-600 mt-1">
+                    {niceDate(searched.checkIn)} → {niceDate(searched.checkOut)} · {nights} night{nights > 1 ? 's' : ''} · {guestsLabel(searched)}
+                  </p>
                 </div>
-
-                {/* Date Selection Area */}
-                <div className="bg-white border border-slate-200 p-6 shadow-sm mb-6">
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 items-end">
-                    <div className="md:col-span-2">
-                      <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">
-                        Select Your Stay Dates
-                      </label>
-                      <DateRangePicker
-                        date={dateRange}
-                        setDate={setDateRange}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">
-                        Meal Plan
-                      </label>
-                      <select
-                        name="plan"
-                        value={formData.plan}
-                        onChange={handleChange}
-                        className="w-full border border-slate-300 p-3 text-xs focus:outline-none focus:border-[#BFA37E]"
-                      >
-                        <option value="EP">Room Only (EP)</option>
-                        <option value="CP">Breakfast (CP)</option>
-                        <option value="MAP">Half Board (MAP)</option>
-                      </select>
-                    </div>
-                    <div className="bg-slate-50 p-3 text-center border border-dashed border-slate-300">
-                      <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                        Duration
-                      </div>
-                      <div className="text-lg font-serif text-[#000000]">
-                        {calculatedPrice?.nights || 1} Nights
-                      </div>
-                    </div>
-                  </div>
-
-                  <div
-                    className="mt-8 pt-8 border-t border-slate-100 relative"
-                    ref={guestRef}
-                  >
-                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-3">
-                      Occupancy & Guests
-                    </label>
-                    <div
-                      onClick={() => setShowGuests(!showGuests)}
-                      className="w-full md:w-1/2 flex items-center justify-between bg-white border border-slate-300 p-4 rounded-sm cursor-pointer hover:border-[#BFA37E] transition-colors"
-                    >
-                      <div className="flex items-center gap-3">
-                        <Users size={18} className="text-[#BFA37E]" />
-                        <span className="text-sm font-bold text-black whitespace-nowrap">
-                          {formData.adults} Adults · {formData.children}{" "}
-                          Children · {formData.infants} Infants
-                        </span>
-                      </div>
-                      <ChevronDown
-                        size={18}
-                        className={`text-slate-400 transition-transform ${showGuests ? "rotate-180" : ""}`}
-                      />
-                    </div>
-
-                    <AnimatePresence>
-                      {showGuests && (
-                        <motion.div
-                          initial={{ opacity: 0, y: 10 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: 10 }}
-                          className="absolute left-0 top-full mt-2 w-full md:w-80 bg-white shadow-[0_20px_50px_rgba(0,0,0,0.15)] p-6 z-50 border border-slate-100 rounded-lg"
-                        >
-                          <div className="space-y-6">
-                            <div className="flex items-center justify-between">
-                              <div>
-                                <div className="text-sm font-bold text-black">
-                                  Adults
-                                </div>
-                                <div className="text-[10px] text-slate-400 uppercase tracking-wider">
-                                  Ages 12+
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-4">
-                                <button
-                                  type="button"
-                                  onClick={() => updateGuestCount("adults", -1)}
-                                  className="w-8 h-8 rounded-full border border-slate-200 flex items-center justify-center hover:bg-slate-50"
-                                >
-                                  <Minus size={14} />
-                                </button>
-                                <span className="w-4 text-center font-bold">
-                                  {formData.adults}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => updateGuestCount("adults", 1)}
-                                  className="w-8 h-8 rounded-full border border-slate-200 flex items-center justify-center hover:bg-slate-50"
-                                >
-                                  <Plus size={14} />
-                                </button>
-                              </div>
-                            </div>
-                            <div className="flex items-center justify-between">
-                              <div>
-                                <div className="text-sm font-bold text-black">
-                                  Children
-                                </div>
-                                <div className="text-[10px] text-slate-400 uppercase tracking-wider">
-                                  Ages 5-11
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-4">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updateGuestCount("children", -1)
-                                  }
-                                  className="w-8 h-8 rounded-full border border-slate-200 flex items-center justify-center hover:bg-slate-50"
-                                >
-                                  <Minus size={14} />
-                                </button>
-                                <span className="w-4 text-center font-bold">
-                                  {formData.children}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updateGuestCount("children", 1)
-                                  }
-                                  className="w-8 h-8 rounded-full border border-slate-200 flex items-center justify-center hover:bg-slate-50"
-                                >
-                                  <Plus size={14} />
-                                </button>
-                              </div>
-                            </div>
-                            <div className="flex items-center justify-between">
-                              <div>
-                                <div className="text-sm font-bold text-black">
-                                  Infants
-                                </div>
-                                <div className="text-[10px] text-slate-400 uppercase tracking-wider">
-                                  Below 5
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-4">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updateGuestCount("infants", -1)
-                                  }
-                                  className="w-8 h-8 rounded-full border border-slate-200 flex items-center justify-center hover:bg-slate-50"
-                                >
-                                  <Minus size={14} />
-                                </button>
-                                <span className="w-4 text-center font-bold">
-                                  {formData.infants}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => updateGuestCount("infants", 1)}
-                                  className="w-8 h-8 rounded-full border border-slate-200 flex items-center justify-center hover:bg-slate-50"
-                                >
-                                  <Plus size={14} />
-                                </button>
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => setShowGuests(false)}
-                              className="w-full py-3 bg-black text-white text-xs font-bold uppercase tracking-widest hover:bg-[#BFA37E] transition-all rounded-md mt-2"
-                            >
-                              Done
-                            </button>
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                    <p className="text-[10px] text-slate-400 mt-4 italic font-medium">
-                      Note: Extra adult and child charges will be calculated
-                      based on the selected meal plan automatically.
-                    </p>
-                  </div>
-                </div>
-
-                <form
-                  onSubmit={handleSubmit}
-                  className="bg-white border border-slate-200 p-6 shadow-sm"
-                >
-                  <div className="mb-8 border-b border-slate-100 pb-8">
-                    <h3 className="text-sm font-bold text-slate-700 uppercase tracking-wide mb-4">
-                      ROOM : {selectedRoom?.title || "Loading..."}
-                    </h3>
-
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-start">
-                      <div className="md:col-span-1">
-                        <label className="block text-xs text-red-500 mb-1">
-                          Title *
-                        </label>
-                        <select
-                          name="title"
-                          value={formData.title}
-                          onChange={handleChange}
-                          className="w-full border border-slate-300 p-2 text-sm"
-                        >
-                          <option>--Select--</option>
-                          <option>Mr.</option>
-                          <option>Mrs.</option>
-                          <option>Ms.</option>
-                        </select>
-                      </div>
-                      <div className="md:col-span-1">
-                        <label className="block text-xs text-red-500 mb-1">
-                          First Name *
-                        </label>
-                        <input
-                          type="text"
-                          name="firstName"
-                          placeholder="First Name"
-                          value={formData.firstName}
-                          onChange={handleChange}
-                          required
-                          className="w-full border border-slate-300 p-2 text-sm"
-                        />
-                      </div>
-                      <div className="md:col-span-1">
-                        <label className="block text-xs text-red-500 mb-1">
-                          Last Name *
-                        </label>
-                        <input
-                          type="text"
-                          name="lastName"
-                          placeholder="Last Name"
-                          value={formData.lastName}
-                          onChange={handleChange}
-                          required
-                          className="w-full border border-slate-300 p-2 text-sm"
-                        />
-                      </div>
-                      <div className="md:col-span-1 pt-6">
-                        <button
-                          type="button"
-                          className="text-[#665038] text-xs font-bold flex items-center gap-1 hover:underline"
-                        >
-                          Special Requests <Plus size={12} />
-                        </button>
-                        <input
-                          type="text"
-                          name="specialRequests"
-                          placeholder="Any special requests?"
-                          value={formData.specialRequests}
-                          onChange={handleChange}
-                          className="w-full border border-slate-300 p-2 text-xs mt-2"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mb-8 border-b border-slate-100 pb-8">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                      <div>
-                        <label className="block text-xs text-red-500 mb-1">
-                          Mobile *
-                        </label>
-                        <div className="flex">
-                          <select className="border border-slate-300 p-2 text-sm border-r-0 bg-slate-50">
-                            <option>+91</option>
-                            <option>+1</option>
-                          </select>
-                          <input
-                            type="tel"
-                            name="phone"
-                            value={formData.phone}
-                            onChange={handleChange}
-                            required
-                            className="w-full border border-slate-300 p-2 text-sm"
-                          />
-                        </div>
-                      </div>
-                      <div>
-                        <label className="block text-xs text-red-500 mb-1">
-                          Email *
-                        </label>
-                        <div className="relative">
-                          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                            <Mail size={16} className="text-slate-400" />
-                          </div>
-                          <input
-                            type="email"
-                            name="email"
-                            value={formData.email}
-                            onChange={handleChange}
-                            required
-                            className="w-full border border-slate-300 p-2 pl-10 text-sm"
-                          />
-                        </div>
-                        <p className="text-[10px] text-[#665038] mt-1">
-                          Your voucher will be sent to this email address
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Payment Selection */}
-                  <div className="mb-8 border-b border-slate-100 pb-8">
-                    <h3 className="text-sm font-bold text-[#000000] mb-4 uppercase">
-                      Payment Method
-                    </h3>
-                    <div className="flex flex-col gap-4">
-                      <label className="flex items-center gap-3 p-4 border border-slate-200 rounded cursor-pointer hover:bg-slate-50 transition-colors">
-                        <input
-                          type="radio"
-                          name="paymentMethod"
-                          value="PhonePe"
-                          checked={formData.paymentMethod === "PhonePe"}
-                          onChange={handleChange}
-                          className="w-4 h-4 text-[#8B735B]"
-                        />
-                        <div>
-                          <div className="font-bold text-sm text-[#000000]">
-                            Pay Online (PhonePe)
-                          </div>
-                          <div className="text-xs text-slate-500">
-                            Securely pay now via UPI, Credit/Debit Card, or
-                            Netbanking.
-                          </div>
-                        </div>
-                      </label>
-                      <label className="flex items-center gap-3 p-4 border border-slate-200 rounded cursor-pointer hover:bg-slate-50 transition-colors">
-                        <input
-                          type="radio"
-                          name="paymentMethod"
-                          value="Pay at Hotel"
-                          checked={formData.paymentMethod === "Pay at Hotel"}
-                          onChange={handleChange}
-                          className="w-4 h-4 text-[#8B735B]"
-                        />
-                        <div>
-                          <div className="font-bold text-sm text-[#000000]">
-                            Pay at Hotel
-                          </div>
-                          <div className="text-xs text-slate-500">
-                            Reserve your room now and pay when you arrive.
-                          </div>
-                        </div>
-                      </label>
-                    </div>
-                  </div>
-
-                  {/* Terms & Conditions Section */}
-                  <div className="mb-8 p-6 bg-slate-50 border border-slate-200 rounded-sm">
-                    <h3 className="text-sm font-black text-[#000000] mb-4 uppercase tracking-widest flex items-center gap-2">
-                      <Star size={16} className="text-[#BFA37E]" /> Terms &
-                      Conditions
-                    </h3>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-[10px] leading-relaxed text-slate-600">
-                      <div>
-                        <p className="font-bold text-[#000000] uppercase mb-1">
-                          Cancellation Policy
-                        </p>
-                        <p>
-                          No refund within 0–3 days of check-in. Full refund if
-                          cancelled 4+ days in advance.
-                        </p>
-                      </div>
-                      <div>
-                        <p className="font-bold text-[#000000] uppercase mb-1">
-                          No Show
-                        </p>
-                        <p>No refund applicable in case of a no-show.</p>
-                      </div>
-                      <div>
-                        <p className="font-bold text-[#000000] uppercase mb-1">
-                          Refund Processing
-                        </p>
-                        <p>
-                          Refunds processed within 7 working days from date of
-                          initiation.
-                        </p>
-                      </div>
-                      <div>
-                        <p className="font-bold text-[#000000] uppercase mb-1">
-                          Group Bookings
-                        </p>
-                        <p>
-                          Standard 7-day cancellation policy applies to group
-                          bookings and peak date reservations.
-                        </p>
-                      </div>
-                      <div>
-                        <p className="font-bold text-[#000000] uppercase mb-1">
-                          Peak Season
-                        </p>
-                        <p>
-                          Minimum 2-night stay. MAP mandatory. No same-day
-                          reservations at B2B rates.
-                        </p>
-                      </div>
-                      <div>
-                        <p className="font-bold text-[#000000] uppercase mb-1">
-                          Check-In / Out
-                        </p>
-                        <p>
-                          Early check-in and late check-out subject to
-                          availability and additional charge.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mb-6">
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        name="acceptTerms"
-                        checked={formData.acceptTerms}
-                        onChange={handleChange}
-                        className="w-4 h-4 text-[#665038] border-slate-300 rounded"
-                      />
-                      <span className="text-sm text-slate-700">
-                        I acknowledge and accept the Terms of all Policy.{" "}
-                        <span className="text-red-500">*</span>
-                      </span>
-                    </label>
-                  </div>
-
-                  {status && !status.includes("Successfully") && (
-                    <p className="text-red-500 text-sm font-bold mb-4">
-                      {status}
-                    </p>
-                  )}
-
-                  <div className="flex justify-end gap-4">
-                    <button
-                      type="submit"
-                      disabled={
-                        loading ||
-                        (calculatedPrice && !calculatedPrice.isAvailable)
-                      }
-                      className="bg-[#000000] text-white px-10 py-4 text-xs font-bold uppercase tracking-[0.2em] hover:bg-[#8B735B] transition-all disabled:opacity-70"
-                    >
-                      {loading
-                        ? "Processing..."
-                        : calculatedPrice && !calculatedPrice.isAvailable
-                          ? "Not Available"
-                          : formData.paymentMethod === "PhonePe"
-                            ? `Pay ₹${finalPrice}`
-                            : "Confirm Booking"}
-                    </button>
-                  </div>
-                </form>
+                {!loading && cheapest && cheapest !== Infinity && (
+                  <div className="text-xs text-slate-600">From <span className="font-bold text-slate-900 text-base">{inr(cheapest)}</span> / night</div>
+                )}
               </div>
 
-              {/* Right Column - Booking Summary */}
-              <div className="w-full lg:w-[350px]">
-                <div className="bg-white border border-slate-200 shadow-sm sticky top-36">
-                  <div className="p-4 border-b border-slate-200 bg-slate-50">
-                    <h3 className="text-lg font-bold text-slate-800">
-                      Your booking summary
-                    </h3>
-                  </div>
+              {notice && (
+                <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 flex gap-2">
+                  <AlertCircle size={18} className="shrink-0 mt-0.5" /> {notice}
+                </div>
+              )}
 
-                  <div className="p-4 border-b border-slate-200">
-                    <div className="flex justify-between items-start mb-2">
-                      <h4 className="text-[#665038] font-bold text-lg leading-tight">
-                        Hotel Bhopal Inn
-                        <br />
-                        <span className="text-sm font-normal text-slate-500">
-                          By Ten On Ten Stays
-                        </span>
-                      </h4>
-                      <div className="flex text-yellow-400">
-                        <Star size={14} fill="currentColor" />
-                        <Star size={14} fill="currentColor" />
-                        <Star size={14} fill="currentColor" />
-                      </div>
-                    </div>
-                    <a
-                      href="https://maps.google.com/?q=2/213,+Danish+Nagar,+Bagmugaliya,+Bhopal,+Madhya+Pradesh+462026"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-xs text-slate-600 flex items-center gap-2 mb-1 hover:text-[#BFA37E] transition-colors"
-                    >
-                      <MapPin size={12} /> 2/213, Danish Nagar, Bhopal, India
-                    </a>
-                    <div className="flex flex-col gap-1 mt-2">
-                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                        Reservations & Support
-                      </p>
-                      <a
-                        href="tel:+916267276957"
-                        className="text-xs text-[#665038] hover:underline flex items-center gap-2"
-                      >
-                        <Phone size={12} /> +91 62672 76957
-                      </a>
-                      <a
-                        href="tel:+919630252729"
-                        className="text-xs text-[#665038] hover:underline flex items-center gap-2"
-                      >
-                        <Phone size={12} /> +91 96302 52729
-                      </a>
-
-                      <a
-                        href="https://wa.me/916267276957"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-[10px] bg-emerald-50 text-emerald-700 px-2 py-1 rounded-sm font-bold w-fit mt-1 flex items-center gap-1"
-                      >
-                        WhatsApp Support Available
-                      </a>
-                    </div>
-                  </div>
-
-                  <div className="p-4 border-b border-slate-200 flex justify-between">
-                    <div>
-                      <p className="text-xs font-bold text-slate-800">
-                        Check-In
-                      </p>
-                      <p className="text-sm text-slate-600">
-                        {formData.checkInDate}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-slate-800">
-                        Check-Out
-                      </p>
-                      <p className="text-sm text-slate-600">
-                        {formData.checkOutDate}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="p-4 border-b border-slate-200">
-                    <p className="text-sm font-bold text-slate-800 mb-2">
-                      {calculatedPrice?.nights || 1} Night Stay
-                    </p>
-                  </div>
-
-                  <div className="p-4 bg-slate-50 border-b border-slate-200">
-                    <h4 className="text-sm font-bold text-slate-800 mb-4">
-                      Rooms & Rates
-                    </h4>
-
-                    <div className="mb-4">
-                      <p className="text-xs font-bold text-slate-800">
-                        Room 1 :
-                      </p>
-                      <p className="text-xs text-slate-600">
-                        Rateplan : {selectedRoom?.title || "Loading..."}
-                      </p>
-                      <p className="text-[10px] text-slate-500 uppercase font-bold mt-1">
-                        Plan:{" "}
-                        {formData.plan === "EP"
-                          ? "Room Only"
-                          : formData.plan === "CP"
-                            ? "Breakfast Included"
-                            : "Half Board (MAP)"}
-                      </p>
-                    </div>
-
-                    <div className="border border-slate-300 rounded overflow-hidden">
-                      <div className="flex justify-between p-2 border-b border-slate-300 bg-white">
-                        <span className="text-xs text-slate-600">
-                          Base Room Charges
-                        </span>
-                        <span className="text-xs text-slate-800">
-                          ₹{finalRoomPrice.toLocaleString()}
-                        </span>
-                      </div>
-                      {extraCharges > 0 && (
-                        <div className="flex justify-between p-2 border-b border-slate-300 bg-white">
-                          <span className="text-xs text-slate-600">
-                            Extra Person Charges
-                          </span>
-                          <span className="text-xs text-[#665038] font-bold">
-                            ₹{extraCharges.toLocaleString()}
-                          </span>
-                        </div>
-                      )}
-                      <div className="flex justify-between p-2 bg-slate-100/50">
-                        <span className="text-[10px] font-bold uppercase text-slate-500 tracking-tighter">
-                          Gross Total (Tax Inc.)
-                        </span>
-                        <span className="text-xs text-slate-800 font-black">
-                          ₹{finalPrice.toLocaleString()}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="p-4 bg-[#000000] text-white flex justify-between items-center">
-                    <span className="font-bold text-sm">Total Amount</span>
-                    <span className="font-bold text-xl text-[#BFA37E]">
-                      ₹{finalPrice}
-                    </span>
-                  </div>
-                  {calculatedPrice && (
-                    <div
-                      className={`p-4 text-center text-xs font-bold uppercase tracking-widest ${calculatedPrice.isAvailable ? "bg-emerald-50 text-emerald-600" : "bg-red-50 text-red-600"}`}
-                    >
-                      {calculatedPrice.isAvailable
-                        ? `Available (${calculatedPrice.minAvailable} rooms left)`
-                        : "Sold Out / Closed"}
+              {error ? (
+                <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-700">
+                  {error}{' '}
+                  <a className="font-bold underline" href={`tel:${HOTEL_PHONE}`}>Call {HOTEL_PHONE_LABEL}</a>
+                </div>
+              ) : loading && !result ? (
+                <div className="space-y-4">
+                  {[0, 1, 2].map((i) => <div key={i} className="h-64 rounded-2xl bg-white border border-slate-200 animate-pulse" />)}
+                </div>
+              ) : (
+                <div className={`space-y-5 transition-opacity ${loading ? 'opacity-50 pointer-events-none' : ''}`}>
+                  {available.length === 0 && result?.rooms?.length > 0 && (
+                    <div className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-700">
+                      We are full for these dates. Try a date from the strip above, or{' '}
+                      <a className="font-bold text-[#8B735B] underline" href={`https://wa.me/${HOTEL_WHATSAPP}`} target="_blank" rel="noopener noreferrer">WhatsApp us</a>{' '}
+                      and we will try to help.
                     </div>
                   )}
+                  {result?.rooms?.map((room) => (
+                    <div id={`room-${room._id}`} key={room._id} className="scroll-mt-32">
+                      <RoomResultCard
+                        room={room}
+                        nights={nights}
+                        onSelect={reserve}
+                        onOtherDates={() => stripRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                      />
+                    </div>
+                  ))}
                 </div>
-              </div>
-            </div>
-          )}
-        </div>
+              )}
+
+              <HotelFacts />
+            </section>
+          </>
+        )}
       </main>
 
       <Footer />
-      <LoginModal
-        isOpen={isLoginModalOpen}
-        onClose={() => setIsLoginModalOpen(false)}
-      />
+    </div>
+  );
+};
+
+const HotelFacts = () => (
+  <p className="mt-8 text-xs text-slate-500 text-center leading-relaxed">
+    Check-in 12 PM · Check-out 11 AM · 2/213, Danish Nagar, Bhopal · Questions?{' '}
+    <a className="font-semibold text-[#8B735B]" href={`tel:${HOTEL_PHONE}`}>{HOTEL_PHONE_LABEL}</a> or{' '}
+    <a className="font-semibold text-emerald-700" href={`https://wa.me/${HOTEL_WHATSAPP}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+  </p>
+);
+
+// ---------------- Step 2: guest details + payment ----------------
+const CheckoutStep = ({ selection, stay, guests, nights, user, onBack, onSoldOut, navigate }) => {
+  const { room } = selection;
+  const canPayAtHotel = !!room.payAtHotel;
+  const [planCode, setPlanCode] = useState('EP');
+  const plan = room.plans.find((p) => p.code === planCode) || room.plans[0];
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [showRequests, setShowRequests] = useState(false);
+  const [showPolicies, setShowPolicies] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [form, setForm] = useState({
+    firstName: user?.firstName || '',
+    lastName: user?.lastName || '',
+    phone: user?.phone || '',
+    email: user?.email || '',
+    specialRequests: '',
+    paymentMethod: canPayAtHotel ? 'Pay at Hotel' : 'PhonePe',
+  });
+
+  useEffect(() => {
+    if (!user) return;
+    setForm((f) => ({
+      ...f,
+      firstName: f.firstName || user.firstName || '',
+      lastName: f.lastName || user.lastName || '',
+      phone: f.phone || user.phone || '',
+      email: f.email || user.email || '',
+    }));
+  }, [user]);
+
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const cancelUntil = freeCancelUntil(stay.checkIn);
+  const payNow = form.paymentMethod === 'PhonePe';
+  const phoneDigits = form.phone.replace(/\D/g, '');
+  const phoneOk = phoneDigits.length >= 10 && phoneDigits.length <= 13;
+  const base = room.plans.find((p) => p.code === 'EP') || room.plans[0];
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (!form.firstName.trim()) return setError('Please enter your name.');
+    if (!phoneOk) return setError('Please enter a valid 10-digit mobile number.');
+    setBusy(true);
+    try {
+      const res = await axios.post(`${API_BASE}/api/bookings`, {
+        guestDetails: {
+          firstName: form.firstName.trim(),
+          lastName: form.lastName.trim(),
+          phone: form.phone.trim(),
+          email: form.email.trim(),
+          specialRequests: form.specialRequests.trim(),
+          occupancy: { adults: guests.adults, children: guests.children, infants: guests.infants },
+        },
+        plan: plan.code,
+        roomCategory: room._id,
+        checkInDate: stay.checkIn,
+        checkOutDate: stay.checkOut,
+        paymentMethod: form.paymentMethod,
+      });
+      const b = res.data;
+      const confirmUrl = `/booking/confirmed?id=${b._id}&t=${b.publicToken}`;
+      try { localStorage.setItem('lastWebsiteBooking', JSON.stringify({ id: b._id, t: b.publicToken })); } catch { /* ignore */ }
+
+      if (payNow) {
+        try {
+          const pay = await axios.post(`${API_BASE}/api/bookings/phonepe-pay`, { bookingId: b._id });
+          if (pay.data?.redirectUrl) {
+            window.location.href = pay.data.redirectUrl;
+            return;
+          }
+        } catch { /* falls through to the confirmation page, which offers to pay again */ }
+        navigate(`${confirmUrl}&paymentStatus=unavailable`);
+        return;
+      }
+
+      try { await axios.post(`${API_BASE}/api/bookings/${b._id}/notify`); } catch { /* email alert is best effort */ }
+      navigate(confirmUrl);
+    } catch (err) {
+      const d = err.response?.data;
+      if (err.response?.status === 409 && d?.payAtHotelClosed) {
+        // Got busy while the guest was filling the form: switch to online payment.
+        setForm((f) => ({ ...f, paymentMethod: 'PhonePe' }));
+        setError(d.message);
+        setBusy(false);
+        return;
+      }
+      if (err.response?.status === 409) return onSoldOut(d?.message || 'That room just sold out. Please pick another.');
+      setError(d?.message || 'Could not complete the booking. Please try again, or call us.');
+      setBusy(false);
+    }
+  };
+
+  const input = 'w-full border border-slate-300 rounded-lg px-3 py-3 text-sm focus:outline-none focus:border-black focus:ring-1 focus:ring-black bg-white';
+  const step = 'text-base font-bold text-slate-900 mb-3';
+
+  return (
+    <div className="container mx-auto px-4 max-w-5xl">
+      <button type="button" onClick={onBack} className="mt-2 mb-4 text-sm font-semibold text-slate-700 flex items-center gap-1.5 hover:text-black">
+        <ArrowLeft size={16} /> All rooms
+      </button>
+
+      <div className="grid lg:grid-cols-[1fr_340px] gap-6 items-start">
+        <form onSubmit={submit} className="bg-white rounded-2xl border border-slate-200 p-5 md:p-6 space-y-7 order-2 lg:order-1">
+          {/* 1. Meals */}
+          <div>
+            <h2 className={step}>1. Meals</h2>
+            <div className="grid grid-cols-3 gap-2">
+              {room.plans.map((p) => {
+                const Icon = PLAN_ICONS[p.code] || BedDouble;
+                const on = p.code === planCode;
+                const extra = Math.round((p.total - base.total) / Math.max(1, nights));
+                return (
+                  <button
+                    type="button"
+                    key={p.code}
+                    onClick={() => setPlanCode(p.code)}
+                    className={`rounded-xl border-2 p-3 text-left transition-colors ${on ? 'border-black bg-[#fdfaf5]' : 'border-slate-200 hover:border-slate-400'}`}
+                  >
+                    <Icon size={16} className="text-[#8B735B]" />
+                    <div className="text-xs sm:text-sm font-semibold text-slate-900 mt-1 leading-tight">{p.label}</div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">{extra > 0 ? `+${inr(extra)}/night` : 'Included'}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2. Guest */}
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h2 className="text-base font-bold text-slate-900">2. Your details</h2>
+              {user ? (
+                <span className="text-xs text-emerald-700 font-semibold flex items-center gap-1"><Lock size={12} /> Signed in as {user.firstName}</span>
+              ) : (
+                <button type="button" onClick={() => setLoginOpen(true)} className="text-xs font-semibold text-[#8B735B] underline">
+                  Sign in (optional)
+                </button>
+              )}
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <input aria-label="First name" placeholder="First name *" className={input} value={form.firstName} onChange={set('firstName')} autoComplete="given-name" required />
+              <input aria-label="Last name" placeholder="Last name" className={input} value={form.lastName} onChange={set('lastName')} autoComplete="family-name" />
+              <div className="flex">
+                <span className="border border-r-0 border-slate-300 rounded-l-lg px-3 flex items-center text-sm bg-slate-50 text-slate-600">+91</span>
+                <input aria-label="Mobile number" placeholder="Mobile number *" className={`${input} rounded-l-none`} type="tel" inputMode="tel" value={form.phone} onChange={set('phone')} autoComplete="tel" required />
+              </div>
+              <input aria-label="Email" placeholder="Email (optional)" className={input} type="email" value={form.email} onChange={set('email')} autoComplete="email" />
+            </div>
+            {showRequests ? (
+              <textarea className={`${input} mt-3`} rows={2} value={form.specialRequests} onChange={set('specialRequests')} placeholder="Early check-in, extra bed, arrival time…" autoFocus />
+            ) : (
+              <button type="button" onClick={() => setShowRequests(true)} className="mt-2 text-xs font-semibold text-[#8B735B]">+ Add a special request</button>
+            )}
+          </div>
+
+          {/* 3. Payment */}
+          <div>
+            <h2 className={step}>3. Payment</h2>
+            {canPayAtHotel ? (
+              <div className="grid sm:grid-cols-2 gap-2">
+                {[
+                  { v: 'Pay at Hotel', title: 'Pay at hotel', text: 'Nothing to pay now' },
+                  { v: 'PhonePe', title: 'Pay now online', text: 'UPI, card or net banking' },
+                ].map((o) => {
+                  const on = form.paymentMethod === o.v;
+                  return (
+                    <label key={o.v} className={`cursor-pointer rounded-xl border-2 p-3.5 flex items-start gap-2.5 transition-colors ${on ? 'border-black bg-[#fdfaf5]' : 'border-slate-200 hover:border-slate-400'}`}>
+                      <input type="radio" name="paymentMethod" value={o.v} checked={on} onChange={set('paymentMethod')} className="sr-only" />
+                      <span className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${on ? 'border-black' : 'border-slate-300'}`}>
+                        {on && <span className="w-2 h-2 rounded-full bg-black" />}
+                      </span>
+                      <span>
+                        <span className="block font-bold text-sm text-slate-900">{o.title}</span>
+                        <span className="block text-xs text-slate-500">{o.text}</span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+                <span className="font-bold">These dates are in high demand.</span> Pay online now (UPI, card or net banking) to confirm your room. Pay at hotel is open on quieter dates.
+              </div>
+            )}
+          </div>
+
+          {error && (
+            <div className="rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm p-3 flex gap-2"><AlertCircle size={16} className="shrink-0 mt-0.5" /> {error}</div>
+          )}
+
+          <div>
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full bg-black text-white font-bold uppercase tracking-widest text-sm py-4 rounded-xl hover:bg-[#8B735B] transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+            >
+              {busy ? <><Loader2 size={18} className="animate-spin" /> {payNow ? 'Opening PhonePe…' : 'Booking…'}</> : payNow ? `Pay ${inr(plan.total)} & book` : `Book now · pay ${inr(plan.total)} at hotel`}
+            </button>
+            <p className="text-[11px] text-slate-500 text-center mt-3">
+              By booking you agree to our <a href="/terms" target="_blank" className="underline">terms</a> and{' '}
+              <button type="button" onClick={() => setShowPolicies((v) => !v)} className="underline">hotel policies</button>.
+            </p>
+            {showPolicies && (
+              <ul className="mt-3 text-[11px] text-slate-600 space-y-1 list-disc list-inside bg-slate-50 rounded-lg p-3">
+                <li>Full refund if cancelled 4 or more days before check-in. No refund within 0–3 days of check-in, or for a no-show.</li>
+                <li>Refunds are processed within 7 working days.</li>
+                <li>Valid photo ID needed for every adult at check-in.</li>
+                <li>Early check-in and late check-out depend on availability and may cost extra.</li>
+              </ul>
+            )}
+          </div>
+        </form>
+
+        {/* Summary */}
+        <aside className="order-1 lg:order-2 lg:sticky lg:top-32 bg-white rounded-2xl border border-slate-200 overflow-hidden">
+          <div className="flex gap-3 p-4 border-b border-slate-100">
+            <img src={imageUrl(room.images[0])} alt={room.title} className="w-20 h-16 object-cover rounded-lg" />
+            <div className="min-w-0">
+              <div className="flex text-amber-400"><Star size={11} fill="currentColor" /><Star size={11} fill="currentColor" /><Star size={11} fill="currentColor" /></div>
+              <div className="font-bold text-slate-900 leading-tight">{room.title}</div>
+              <div className="text-xs text-slate-500">{plan.label}</div>
+            </div>
+          </div>
+          <div className="p-4 border-b border-slate-100 text-sm space-y-1">
+            <div className="flex items-center gap-1.5 font-semibold"><CalendarDays size={14} className="text-slate-500" /> {niceDate(stay.checkIn, 'd MMM')} → {niceDate(stay.checkOut, 'd MMM')} · {nights} night{nights > 1 ? 's' : ''}</div>
+            <div className="flex items-center gap-1.5 text-xs text-slate-600"><Users size={13} /> {guestsLabel(guests)}</div>
+          </div>
+          <div className="p-4 space-y-1.5 text-sm">
+            <div className="flex justify-between text-slate-600"><span>Room</span><span>{inr(plan.roomRate)}</span></div>
+            {plan.mealPlan > 0 && <div className="flex justify-between text-slate-600"><span>Meals</span><span>{inr(plan.mealPlan)}</span></div>}
+            {plan.extraPersons > 0 && <div className="flex justify-between text-slate-600"><span>Extra guests</span><span>{inr(plan.extraPersons)}</span></div>}
+            <div className="flex justify-between pt-2 border-t border-slate-200 text-lg font-bold">
+              <span>Total</span><span>{inr(plan.total)}</span>
+            </div>
+            <div className="text-[11px] text-slate-500">Taxes included · no booking fee</div>
+            {cancelUntil && <div className="text-xs text-emerald-700 flex items-center gap-1.5 pt-1"><Check size={13} /> Free cancellation till {niceDate(cancelUntil, 'd MMM')}</div>}
+          </div>
+        </aside>
+      </div>
+
+      <LoginModal isOpen={loginOpen} onClose={() => setLoginOpen(false)} />
     </div>
   );
 };
