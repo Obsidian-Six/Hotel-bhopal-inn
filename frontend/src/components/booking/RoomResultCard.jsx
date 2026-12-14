@@ -7,7 +7,7 @@ const Photo = ({ images, title, soldOut }) => {
   const [i, setI] = useState(0);
   const go = (d) => setI((p) => (p + d + list.length) % list.length);
   return (
-    <div className="relative aspect-[4/3] sm:aspect-auto sm:h-full min-h-[200px] bg-slate-200 overflow-hidden">
+    <div className="relative aspect-[4/3] sm:aspect-auto sm:h-full min-h-[220px] bg-sand overflow-hidden">
       <img
         src={imageUrl(list[i])}
         alt={`${title} photo ${i + 1}`}
@@ -38,27 +38,27 @@ const RoomResultCard = ({ room, nights, onSelect, onOtherDates }) => {
   const cutTotal = room.cutPrice ? room.cutPrice * nights : 0;
 
   return (
-    <article className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-      <div className="grid sm:grid-cols-[280px_1fr]">
+    <article className="bg-white rounded-[24px] border border-line overflow-hidden">
+      <div className="grid sm:grid-cols-[320px_1fr]">
         <Photo images={room.images} title={room.title} soldOut={soldOut} />
 
-        <div className="p-5 flex flex-col gap-3">
+        <div className="p-6 flex flex-col gap-3">
           <div>
-            <h3 className="text-xl font-serif font-bold text-slate-900">{room.title}</h3>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1.5 text-xs text-slate-600">
+            <h3 className="font-display text-[26px] leading-tight text-ink">{room.title}</h3>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[14px] text-ink-soft">
               {room.details.bedType && <span className="flex items-center gap-1"><BedDouble size={14} /> {room.details.bedType}</span>}
               {room.details.maxOccupancy && <span className="flex items-center gap-1"><Users size={14} /> {room.details.maxOccupancy}</span>}
               {room.details.view && <span className="flex items-center gap-1"><Eye size={14} /> {room.details.view}</span>}
             </div>
             {room.amenities.length > 0 && (
-              <p className="text-xs text-slate-500 mt-2">{room.amenities.slice(0, 5).join(' · ')}</p>
+              <p className="text-[14px] text-ink-soft mt-2">{room.amenities.slice(0, 5).join(' · ')}</p>
             )}
           </div>
 
           {soldOut ? (
-            <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
-              <span className="text-sm font-semibold text-slate-500">Sold out for your dates</span>
-              <button type="button" onClick={onOtherDates} className="text-xs font-bold uppercase tracking-widest border border-black px-4 py-2.5 rounded-lg hover:bg-black hover:text-white">
+            <div className="mt-auto flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-line">
+              <span className="text-sm font-semibold text-ink-soft">Sold out for your dates</span>
+              <button type="button" onClick={onOtherDates} className="pill-line !py-2.5 text-[14px]">
                 Other dates
               </button>
             </div>
@@ -75,20 +75,20 @@ const RoomResultCard = ({ room, nights, onSelect, onOtherDates }) => {
                 )}
               </div>
 
-              <div className="mt-auto flex items-end justify-between gap-3 pt-3 border-t border-slate-100">
+              <div className="mt-auto flex items-end justify-between gap-3 pt-3 border-t border-line">
                 <div>
-                  {cutTotal > base.roomRate && <div className="text-xs text-slate-400 line-through">{inr(cutTotal)}</div>}
-                  <div className="text-2xl font-bold text-slate-900 leading-none">{inr(base.total)}</div>
-                  <div className="text-[11px] text-slate-500 mt-1">
+                  {cutTotal > base.roomRate && <div className="text-xs text-ink-soft/70 line-through">{inr(cutTotal)}</div>}
+                  <div className="font-display text-[30px] text-ink leading-none">{inr(base.total)}</div>
+                  <div className="text-[11px] text-ink-soft mt-1">
                     {nights > 1 ? `${nights} nights · ${inr(base.perNight)}/night` : 'per night'} · taxes incl.
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => onSelect(room)}
-                  className="bg-black text-white text-xs font-bold uppercase tracking-widest px-6 py-3.5 rounded-lg hover:bg-[#8B735B] transition-colors flex items-center gap-1.5"
+                  className="pill-clay"
                 >
-                  <Check size={14} /> Book
+                  Book now
                 </button>
               </div>
             </>

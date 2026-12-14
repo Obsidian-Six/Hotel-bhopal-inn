@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /super-admin
+Disallow: /admin-login
+Disallow: /super-admin-login
+Disallow: /my-bookings
+Disallow: /booking/confirmed
+
+Sitemap: https://hotelbhopalinn.com/sitemap.xml

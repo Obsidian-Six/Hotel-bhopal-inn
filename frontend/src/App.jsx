@@ -25,28 +25,16 @@ const PrivacyPolicy = lazy(() => import('@/pages/PrivacyPolicy'))
 const TermsAndConditions = lazy(() => import('@/pages/TermsAndConditions'))
 const RefundPolicy = lazy(() => import('@/pages/RefundPolicy'))
 const DemoStart = lazy(() => import('@/pages/DemoStart'))
+const NotFound = lazy(() => import('@/pages/NotFound'))
 import { IS_DEMO } from '@/lib/demo'
 import WhatsAppFloat from '@/components/layout/WhatsAppFloat'
 
-// Loading component
+// Shown while a page's code loads: the page colour and a thin spinner, so nothing flashes.
 const PageLoader = () => (
-    <div className="fixed inset-0 bg-white flex items-center justify-center z-[500]">
-        <div className="flex flex-col items-center">
-            <div className="w-12 h-12 border-4 border-[#8B735B]/20 border-t-[#8B735B] rounded-full animate-spin mb-4"></div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#8B735B]">Loading Bhopal Inn</p>
-        </div>
-    </div>
-);
-
-const PlaceholderPage = ({ title }) => (
-  <div className="min-h-screen flex items-center justify-center bg-slate-50">
-    <div className="text-center">
-      <h1 className="text-4xl font-serif font-bold text-slate-900 mb-4">{title}</h1>
-      <p className="text-slate-500 mb-8">This page is under construction (Week 2 Sprint).</p>
-      <a href="/" className="px-6 py-3 bg-[#8B735B] text-white rounded-md hover:bg-[#725e4a] transition">Return Home</a>
-    </div>
+  <div className="fixed inset-0 z-[500] flex items-center justify-center bg-[#FFFDF9]" role="status" aria-label="Loading">
+    <div className="h-9 w-9 rounded-full border-2 border-[#1B232B]/15 border-t-[#1B232B] animate-spin" />
   </div>
-)
+);
 
 // Scroll restoration helper
 const ScrollToTop = () => {
@@ -114,7 +102,7 @@ function App() {
             <Route path="/refund" element={<RefundPolicy />} />
             <Route path="/refund-policy" element={<RefundPolicy />} />
             
-            <Route path="*" element={<PlaceholderPage title="404 - Page Not Found" />} />
+            <Route path="*" element={<NotFound />} />
           </Routes>
           <WhatsAppFloat />
         </Suspense>

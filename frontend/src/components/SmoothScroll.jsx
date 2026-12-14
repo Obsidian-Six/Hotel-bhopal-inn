@@ -18,6 +18,9 @@ export default function SmoothScroll() {
       prevent: () => isStaffScreen()
     });
 
+    // Pages can pause smooth scrolling (e.g. while the full-screen menu is open).
+    window.__lenis = lenis;
+
     let rafId;
     const raf = (time) => {
       lenis.raf(time);
@@ -28,6 +31,7 @@ export default function SmoothScroll() {
     return () => {
       cancelAnimationFrame(rafId);
       lenis.destroy();
+      if (window.__lenis === lenis) delete window.__lenis;
     };
   }, []);
 
