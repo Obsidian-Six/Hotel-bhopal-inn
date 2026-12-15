@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
 import {
   Wind, Wifi, ShowerHead, Tv, Coffee, UtensilsCrossed, Sparkles, BedDouble, Users, Car, Clock, Fan, Check,
 } from 'lucide-react';
 import SiteLayout from '@/site/SiteLayout';
 import useSeo, { breadcrumbSchema } from '@/site/useSeo';
+import { roomSchema } from '@/site/schema';
+import { PAGE, roomPath, roomSlug, categoryFromParam, ogImage } from '@/site/seoPages';
 import useApi from '@/site/useApi';
 import Lightbox from '@/site/Lightbox';
 import { PageHero, Reveal, SectionIntro, Spinner } from '@/site/ui';
@@ -39,7 +41,8 @@ const RULES = [
 ];
 
 const RoomDetail = () => {
-  const { category } = useParams();
+  const { category: param } = useParams();
+  const category = categoryFromParam(param);
   const { data: room, loading } = useApi(`/api/rooms/${encodeURIComponent(category)}`, null);
   const { data: all } = useApi('/api/rooms', []);
   const [viewer, setViewer] = useState(null);
@@ -49,33 +52,29 @@ const RoomDetail = () => {
   const images = ok ? (room.images || []).filter(isWebImage).map((p) => mediaUrl(p)) : [];
   const others = (Array.isArray(all) ? all : []).filter((r) => r.isActive !== false && r.category !== category);
 
+  const path = roomPath(category);
+  const page = PAGE[path];
+  const live = ok ? room : page?.room;
   useSeo({
-    title: ok ? `${room.title} in Bhopal | Hotel Bhopal Inn` : 'Room | Hotel Bhopal Inn, Bhopal',
-    description: ok
-      ? `${room.title} at Hotel Bhopal Inn, Bhopal${nightPrice ? `, from ${inr(nightPrice)} a night` : ''}. ${room.description || ''}`.slice(0, 300)
-      : 'Air-conditioned rooms at Hotel Bhopal Inn, Danish Nagar, Bhopal.',
-    path: `/rooms/${category}`,
-    image: images[0],
+    title: page?.title || (ok ? `${room.title} in Bhopal | Hotel Bhopal Inn` : 'Room | Hotel Bhopal Inn, Bhopal'),
+    description: page?.description || (ok ? `${room.title} at Hotel Bhopal Inn, Bhopal. ${room.description || ''}`.slice(0, 158) : 'Air-conditioned rooms at Hotel Bhopal Inn, Danish Nagar, Bhopal.'),
+    path,
+    image: images[0] || ogImage(page?.image),
     noindex: !loading && !ok,
-    schema: ok ? [
-      breadcrumbSchema([['Home', '/'], ['Rooms', '/rooms'], [room.title, `/rooms/${category}`]]),
-      {
-        '@context': 'https://schema.org',
-        '@type': 'HotelRoom',
-        name: room.title,
-        description: room.description,
-        image: images.slice(0, 4),
-        bed: room.details?.bedType,
-        occupancy: room.details?.maxOccupancy ? { '@type': 'QuantitativeValue', description: room.details.maxOccupancy } : undefined,
-        amenityFeature: (room.amenities || []).map((a) => ({ '@type': 'LocationFeatureSpecification', name: amenityLabel(a), value: true })),
-        containedInPlace: { '@id': `${HOTEL.url}/#hotel` },
-        offers: nightPrice ? {
-          '@type': 'Offer', priceCurrency: 'INR', price: nightPrice, url: `${HOTEL.url}/booking`,
-          priceSpecification: { '@type': 'UnitPriceSpecification', price: nightPrice, priceCurrency: 'INR', unitText: 'night' },
-        } : undefined,
-      },
+    schema: live ? [
+      breadcrumbSchema([['Home', '/'], ['Rooms', '/rooms'], [live.title, path]]),
+      roomSchema({
+        room: live,
+        url: `${HOTEL.url}${path}`,
+        images: images.length ? images : [page?.image],
+        amenityLabel,
+        price: ok ? (nightPrice || Number(room.details?.startingPrice) || undefined) : undefined,
+      }),
     ] : undefined,
   });
+
+  // Old addresses like /rooms/Double%20Deluxe move to the clean one.
+  if (param !== roomSlug(category)) return <Navigate to={path} replace />;
 
   if (loading && !ok) return <SiteLayout><Spinner className="py-40" /></SiteLayout>;
   if (!ok) {

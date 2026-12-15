@@ -3,7 +3,8 @@ import axios from 'axios';
 import { Briefcase, Heart, Cake, Users, PartyPopper, Mic, Check, Loader2 } from 'lucide-react';
 import config from '@/config';
 import SiteLayout from '@/site/SiteLayout';
-import useSeo, { breadcrumbSchema } from '@/site/useSeo';
+import useSeo from '@/site/useSeo';
+import { seoFor } from '@/site/seoPages';
 import useApi from '@/site/useApi';
 import Lightbox from '@/site/Lightbox';
 import { PageHero, Reveal, SectionIntro } from '@/site/ui';
@@ -99,20 +100,7 @@ const Banquet = () => {
     hall?.naturalLight && 'Natural daylight',
   ].filter(Boolean);
 
-  useSeo({
-    title: 'Banquet Hall in Bhopal for Birthdays, Parties & Meetings | Hotel Bhopal Inn',
-    description: 'Book the air-conditioned banquet hall at Hotel Bhopal Inn, Danish Nagar, Bhopal for birthdays, anniversaries, family functions and corporate meetings, with in-house veg catering.',
-    path: '/banquet',
-    image: PHOTOS.banquet,
-    schema: [
-      breadcrumbSchema([['Home', '/'], ['Banquet & Events', '/banquet']]),
-      {
-        '@context': 'https://schema.org', '@type': 'EventVenue', name: `${HOTEL.name} Banquet Hall`,
-        containedInPlace: { '@id': `${HOTEL.url}/#hotel` }, telephone: HOTEL.phone,
-        maximumAttendeeCapacity: Number(hall?.capacityTheatre) || undefined,
-      },
-    ],
-  });
+  useSeo(seoFor('/banquet'));
 
   return (
     <SiteLayout overlay>

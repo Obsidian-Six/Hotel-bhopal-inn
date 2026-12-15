@@ -5,7 +5,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Minus, Plus, X, ShoppingBag, BedDouble, CheckCircle2, Clock, XCircle, Phone } from 'lucide-react';
 import config from '@/config';
 import SiteLayout from '@/site/SiteLayout';
-import useSeo, { breadcrumbSchema } from '@/site/useSeo';
+import useSeo from '@/site/useSeo';
+import { seoFor } from '@/site/seoPages';
 import useApi from '@/site/useApi';
 import { PageHero, Reveal, SectionIntro, Spinner, WhatsAppIcon } from '@/site/ui';
 import { HOTEL, PHOTOS, mediaUrl, waLink } from '@/site/hotel';
@@ -188,13 +189,7 @@ const FoodMenu = () => {
     setErr('');
   };
 
-  useSeo({
-    title: 'Food Menu & Room Service | Order Food | Hotel Bhopal Inn, Bhopal',
-    description: 'See the full food menu at Hotel Bhopal Inn, Bhopal: breakfast, thalis, main course, biryani, snacks, pizza and drinks. Staying guests can order to their room online.',
-    path: '/menu',
-    image: PHOTOS.buffet,
-    schema: breadcrumbSchema([['Home', '/'], ['Food Menu', '/menu']]),
-  });
+  useSeo(seoFor('/menu'));
 
   const loading = (cats.loading || items.loading) && !categories.length;
 

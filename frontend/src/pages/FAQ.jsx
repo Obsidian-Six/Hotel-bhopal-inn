@@ -1,16 +1,12 @@
 import { Link } from 'react-router-dom';
 import SiteLayout from '@/site/SiteLayout';
-import useSeo, { faqSchema, breadcrumbSchema } from '@/site/useSeo';
+import useSeo from '@/site/useSeo';
+import { seoFor } from '@/site/seoPages';
 import { Accordion, Reveal, SectionIntro } from '@/site/ui';
 import { FAQS, HOTEL, waLink } from '@/site/hotel';
 
 const FAQ = () => {
-  useSeo({
-    title: 'FAQ | Check-in, Cancellation, Parking & More | Hotel Bhopal Inn',
-    description: 'Answers to common questions about staying at Hotel Bhopal Inn, Bhopal: check-in and check-out times, cancellation, pay at hotel, breakfast, Wi-Fi, parking and the banquet hall.',
-    path: '/faq',
-    schema: [faqSchema(FAQS), breadcrumbSchema([['Home', '/'], ['FAQ', '/faq']])],
-  });
+  useSeo(seoFor('/faq'));
 
   return (
     <SiteLayout>

@@ -1,5 +1,6 @@
 // Facts about the hotel, used across the public website. Edit here and every page follows.
-import config from '@/config';
+// Relative import with extension so the build-time SEO script (plain Node) can load this file too.
+import config from '../config.js';
 
 export const HOTEL = {
   name: 'Hotel Bhopal Inn',
@@ -114,7 +115,7 @@ export const FAQS = [
   },
   {
     q: 'Do you have a banquet hall for events?',
-    a: 'Yes. Our air-conditioned banquet hall hosts birthdays, anniversaries, family functions and corporate meetings, with in-house catering.',
+    a: 'Yes. Our hall seats up to 80 guests and is made for small gatherings: birthday parties, anniversaries and family get-togethers, with decoration and food from our kitchen on request. For events, call or WhatsApp +91 96302 52729.',
   },
   {
     q: 'Are pets allowed?',

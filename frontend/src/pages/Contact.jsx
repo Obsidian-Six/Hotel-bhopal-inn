@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { ArrowUpRight, Phone, Mail, MapPin } from 'lucide-react';
 import SiteLayout from '@/site/SiteLayout';
-import useSeo, { breadcrumbSchema } from '@/site/useSeo';
+import useSeo from '@/site/useSeo';
+import { seoFor } from '@/site/seoPages';
 import { PageHero, Reveal, SectionIntro, WhatsAppIcon } from '@/site/ui';
 import { HOTEL, PHOTOS, addressLine, waLink } from '@/site/hotel';
 
@@ -44,13 +45,7 @@ const ContactForm = () => {
 };
 
 const Contact = () => {
-  useSeo({
-    title: 'Contact Hotel Bhopal Inn | Phone, WhatsApp & Directions, Danish Nagar, Bhopal',
-    description: `Call ${HOTEL.phoneLabel} or WhatsApp Hotel Bhopal Inn. Address: ${addressLine}. 10 minutes from Rani Kamlapati Railway Station.`,
-    path: '/contact',
-    image: PHOTOS.reception,
-    schema: breadcrumbSchema([['Home', '/'], ['Contact', '/contact']]),
-  });
+  useSeo(seoFor('/contact'));
 
   const ways = [
     { Icon: Phone, label: 'Call us', value: `${HOTEL.phoneLabel} / ${HOTEL.phone2Label}`, href: `tel:${HOTEL.phone}` },
