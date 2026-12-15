@@ -1,9 +1,10 @@
 import SiteLayout from '@/site/SiteLayout';
 import useSeo from '@/site/useSeo';
+import { seoFor } from '@/site/seoPages';
 import { ShieldCheck, Mail, Globe, Calendar, FileText } from 'lucide-react';
 
 const PrivacyPolicy = () => {
-  useSeo({ title: 'Privacy Policy | Hotel Bhopal Inn', description: 'How Hotel Bhopal Inn collects, uses and protects your information when you use our website or stay with us.', path: '/privacy' });
+  useSeo(seoFor('/privacy'));
   return (
     <SiteLayout>
       <div className="policy pt-16 sm:pt-24 pb-24">

@@ -3,7 +3,8 @@ import axios from 'axios';
 import { Cake, Heart, Users, Sparkles, UtensilsCrossed, FileText } from 'lucide-react';
 import config from '@/config';
 import SiteLayout from '@/site/SiteLayout';
-import useSeo, { breadcrumbSchema } from '@/site/useSeo';
+import useSeo from '@/site/useSeo';
+import { seoFor } from '@/site/seoPages';
 import useApi from '@/site/useApi';
 import Lightbox from '@/site/Lightbox';
 import { PageHero, Reveal, RevealImg, SectionIntro, WhatsAppIcon } from '@/site/ui';
@@ -109,20 +110,7 @@ const Banquet = () => {
     .filter((g) => isWebImage(g.imageUrl) && !/interior|room|lavatory|lobby|entrance/i.test(`${g.category} ${g.title}`))
     .map((g) => ({ src: mediaUrl(g.imageUrl, 1600), thumb: mediaUrl(g.imageUrl, 960), alt: g.title, caption: g.title }));
 
-  useSeo({
-    title: 'Birthday Decoration, Rooftop Party & Small Party Hall in Bhopal | Hotel Bhopal Inn',
-    description: `Birthday room decoration from ₹499, candlelight rooftop parties and a family hall for up to ${HALL_GUESTS} guests at Hotel Bhopal Inn, Danish Nagar, Bhopal. Plan yours on WhatsApp ${HOTEL.eventsPhoneLabel}.`,
-    path: '/banquet',
-    image: '/photos/birthday-decoration.webp',
-    schema: [
-      breadcrumbSchema([['Home', '/'], ['Celebrations', '/banquet']]),
-      {
-        '@context': 'https://schema.org', '@type': 'EventVenue', name: `${HOTEL.name} Family Hall`,
-        containedInPlace: { '@id': `${HOTEL.url}/#hotel` }, telephone: `+${HOTEL.eventsWhatsapp}`,
-        maximumAttendeeCapacity: HALL_GUESTS,
-      },
-    ],
-  });
+  useSeo(seoFor('/banquet'));
 
   return (
     <SiteLayout overlay>

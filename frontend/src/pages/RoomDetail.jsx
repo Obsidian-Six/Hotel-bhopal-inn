@@ -1,16 +1,19 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
 import {
   Wind, Wifi, ShowerHead, Tv, Coffee, UtensilsCrossed, Sparkles, BedDouble, Users, Car, Clock, Fan, Check,
 } from 'lucide-react';
 import SiteLayout from '@/site/SiteLayout';
 import useSeo, { breadcrumbSchema } from '@/site/useSeo';
+import { roomSchema } from '@/site/schema';
+import { PAGE, roomPath, roomSlug, categoryFromParam, ogImage } from '@/site/seoPages';
 import useApi from '@/site/useApi';
 import Lightbox from '@/site/Lightbox';
 import { PageHero, Reveal, SectionIntro, Spinner } from '@/site/ui';
 import { BookDirect, RoomCard } from '@/site/sections';
 import { HOTEL, PHOTOS, mediaUrl, isWebImage } from '@/site/hotel';
 import { inr } from '@/components/booking/bookingUtils';
+import PriceTag from '@/components/booking/PriceTag';
 
 const amenityIcon = (name) => {
   const a = name.toLowerCase();
@@ -38,7 +41,8 @@ const RULES = [
 ];
 
 const RoomDetail = () => {
-  const { category } = useParams();
+  const { category: param } = useParams();
+  const category = categoryFromParam(param);
   const { data: room, loading } = useApi(`/api/rooms/${encodeURIComponent(category)}`, null);
   const { data: all } = useApi('/api/rooms', []);
   const [viewer, setViewer] = useState(null);
@@ -47,35 +51,32 @@ const RoomDetail = () => {
   const paths = ok ? (room.images || []).filter(isWebImage) : [];
   const images = paths.map((p) => mediaUrl(p, 1600));
   const thumbs = paths.map((p) => mediaUrl(p, 960));
+  const nightPrice = ok ? (Number(room.details?.tonightPrice) || Number(room.details?.startingPrice) || 0) : 0;
   const others = (Array.isArray(all) ? all : []).filter((r) => r.isActive !== false && r.category !== category);
 
+  const path = roomPath(category);
+  const page = PAGE[path];
+  const live = ok ? room : page?.room;
   useSeo({
-    title: ok ? `${room.title} in Bhopal | Hotel Bhopal Inn` : 'Room | Hotel Bhopal Inn, Bhopal',
-    description: ok
-      ? `${room.title} at Hotel Bhopal Inn, Bhopal${room.details?.startingPrice ? `, from ${inr(room.details.startingPrice)} a night` : ''}. ${room.description || ''}`.slice(0, 300)
-      : 'Air-conditioned rooms at Hotel Bhopal Inn, Danish Nagar, Bhopal.',
-    path: `/rooms/${category}`,
-    image: images[0],
+    title: page?.title || (ok ? `${room.title} in Bhopal | Hotel Bhopal Inn` : 'Room | Hotel Bhopal Inn, Bhopal'),
+    description: page?.description || (ok ? `${room.title} at Hotel Bhopal Inn, Bhopal. ${room.description || ''}`.slice(0, 158) : 'Air-conditioned rooms at Hotel Bhopal Inn, Danish Nagar, Bhopal.'),
+    path,
+    image: images[0] || ogImage(page?.image),
     noindex: !loading && !ok,
-    schema: ok ? [
-      breadcrumbSchema([['Home', '/'], ['Rooms', '/rooms'], [room.title, `/rooms/${category}`]]),
-      {
-        '@context': 'https://schema.org',
-        '@type': 'HotelRoom',
-        name: room.title,
-        description: room.description,
-        image: images.slice(0, 4),
-        bed: room.details?.bedType,
-        occupancy: room.details?.maxOccupancy ? { '@type': 'QuantitativeValue', description: room.details.maxOccupancy } : undefined,
-        amenityFeature: (room.amenities || []).map((a) => ({ '@type': 'LocationFeatureSpecification', name: amenityLabel(a), value: true })),
-        containedInPlace: { '@id': `${HOTEL.url}/#hotel` },
-        offers: room.details?.startingPrice ? {
-          '@type': 'Offer', priceCurrency: 'INR', price: room.details.startingPrice, url: `${HOTEL.url}/booking`,
-          priceSpecification: { '@type': 'UnitPriceSpecification', price: room.details.startingPrice, priceCurrency: 'INR', unitText: 'night' },
-        } : undefined,
-      },
+    schema: live ? [
+      breadcrumbSchema([['Home', '/'], ['Rooms', '/rooms'], [live.title, path]]),
+      roomSchema({
+        room: live,
+        url: `${HOTEL.url}${path}`,
+        images: images.length ? images : [page?.image],
+        amenityLabel,
+        price: ok ? (nightPrice || Number(room.details?.startingPrice) || undefined) : undefined,
+      }),
     ] : undefined,
   });
+
+  // Old addresses like /rooms/Double%20Deluxe move to the clean one.
+  if (param !== roomSlug(category)) return <Navigate to={path} replace />;
 
   if (loading && !ok) return <SiteLayout><Spinner className="py-40" /></SiteLayout>;
   if (!ok) {
@@ -95,7 +96,7 @@ const RoomDetail = () => {
   return (
     <SiteLayout overlay>
       <PageHero image={images[0] || PHOTOS.roomDouble} eyebrow="Rooms" title={room.title}>
-        {room.details?.startingPrice > 0 && <>From {inr(room.details.startingPrice)} a night, taxes included</>}
+        {nightPrice > 0 && <>From {inr(nightPrice)} a night, taxes included</>}
       </PageHero>
 
       <section className="section">
@@ -126,7 +127,7 @@ const RoomDetail = () => {
 
           <Reveal as="aside" className="lg:sticky lg:top-28 self-start rounded-[28px] bg-sand p-8 sm:p-10">
             {room.details?.startingPrice > 0 && (
-              <p className="text-[15px] text-ink-soft">From <span className="font-display text-[40px] text-ink">{inr(room.details.startingPrice)}</span> / night</p>
+              <PriceTag room={room} size={40} />
             )}
             <p className="mt-2 text-[15px] text-ink-soft">Best rate on our website. No booking fees.</p>
             <Link to="/booking" state={{ roomId: room._id }} className="pill-clay mt-7 w-full">Check dates & book</Link>

@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import SiteLayout from '@/site/SiteLayout';
-import useSeo, { breadcrumbSchema } from '@/site/useSeo';
+import useSeo from '@/site/useSeo';
+import { seoFor } from '@/site/seoPages';
 import useApi from '@/site/useApi';
 import Lightbox from '@/site/Lightbox';
 import { PageHero, Reveal, SectionIntro, Spinner } from '@/site/ui';
@@ -31,13 +32,7 @@ const Gallery = () => {
   const cats = ['All', ...new Set(all.map((p) => p.category))];
   const shown = cat === 'All' ? all : all.filter((p) => p.category === cat);
 
-  useSeo({
-    title: 'Photo Gallery | Rooms, Lobby & Banquet Hall | Hotel Bhopal Inn, Bhopal',
-    description: 'Real photos of Hotel Bhopal Inn in Danish Nagar, Bhopal: our rooms, bathrooms, reception and banquet hall.',
-    path: '/gallery',
-    image: PHOTOS.reception,
-    schema: breadcrumbSchema([['Home', '/'], ['Gallery', '/gallery']]),
-  });
+  useSeo(seoFor('/gallery'));
 
   return (
     <SiteLayout overlay>

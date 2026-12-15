@@ -1,5 +1,6 @@
 // Facts about the hotel, used across the public website. Edit here and every page follows.
-import config from '@/config';
+// Relative import with extension so the build-time SEO script (plain Node) can load this file too.
+import config from '../config.js';
 
 export const HOTEL = {
   name: 'Hotel Bhopal Inn',
