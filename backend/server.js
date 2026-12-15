@@ -102,6 +102,7 @@ const stockRoutes = require('./routes/stockRoutes');
 const mailRoutes = require('./routes/mailRoutes');
 const guestReviewRoutes = require('./routes/guestReviewRoutes');
 const paytmRoutes = require('./routes/paytmRoutes');
+const roomServiceRoutes = require('./routes/roomServiceRoutes');
 const pricingRoutes = require('./routes/pricingRoutes');
 
 app.use(require('./middleware/demoMode'));
@@ -125,6 +126,7 @@ app.use('/api/guest-reviews', guestReviewRoutes);
 app.use('/api/posts', postRoutes);
 app.use('/api/amendments', amendmentRoutes);
 app.use('/api/paytm', paytmRoutes);
+app.use('/api/room-service', roomServiceRoutes);
 app.use('/api/pricing', pricingRoutes);
 
 // Serve frontend static build if available
