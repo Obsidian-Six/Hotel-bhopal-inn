@@ -5,7 +5,7 @@ const RoomUnit = require('../models/RoomUnit');
 const Room = require('../models/Room');
 const Booking = require('../models/Booking');
 const DailyInventory = require('../models/DailyInventory');
-const { searchStay, quoteStay, calendar } = require('../utils/bookingEngine');
+const { searchStay, quoteStay, calendar, loadInventory, todayIST, addDays } = require('../utils/bookingEngine');
 
 // Get extranet calendar data
 router.get('/calendar', protect, admin, async (req, res) => {
@@ -60,11 +60,27 @@ router.get('/extranet-calendar', protect, admin, async (req, res) => {
             ]
         }).populate('roomUnit', 'roomNumber');
 
+        // The price the website actually shows (smart pricing included), for today onwards.
+        const smartPrices = {};
+        try {
+            const today = todayIST();
+            let first = String(startDate || '').slice(0, 10);
+            const last = String(endDate || '').slice(0, 10);
+            if (first < today) first = today;
+            const nights = [];
+            for (let d = first; /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= last && nights.length < 62; d = addDays(d, 1)) nights.push(d);
+            if (nights.length) {
+                const { grid } = await loadInventory(nights);
+                for (const d of nights) for (const [id, c] of Object.entries(grid[d])) smartPrices[`${id}|${d}`] = c.price;
+            }
+        } catch (e) { /* calendar still works without them */ }
+
         // We will send this raw data to the frontend, and the frontend will process it into the matrix.
         res.json({
             rooms,
             dailyInventory,
-            bookings
+            bookings,
+            smartPrices
         });
     } catch (err) {
         res.status(500).json({ message: err.message });

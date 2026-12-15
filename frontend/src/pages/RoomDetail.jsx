@@ -11,6 +11,7 @@ import { PageHero, Reveal, SectionIntro, Spinner } from '@/site/ui';
 import { BookDirect, RoomCard } from '@/site/sections';
 import { HOTEL, PHOTOS, mediaUrl, isWebImage } from '@/site/hotel';
 import { inr } from '@/components/booking/bookingUtils';
+import PriceTag from '@/components/booking/PriceTag';
 
 const amenityIcon = (name) => {
   const a = name.toLowerCase();
@@ -44,13 +45,14 @@ const RoomDetail = () => {
   const [viewer, setViewer] = useState(null);
 
   const ok = room && room._id;
+  const nightPrice = ok ? (Number(room.details?.tonightPrice) || Number(room.details?.startingPrice) || 0) : 0;
   const images = ok ? (room.images || []).filter(isWebImage).map((p) => mediaUrl(p)) : [];
   const others = (Array.isArray(all) ? all : []).filter((r) => r.isActive !== false && r.category !== category);
 
   useSeo({
     title: ok ? `${room.title} in Bhopal | Hotel Bhopal Inn` : 'Room | Hotel Bhopal Inn, Bhopal',
     description: ok
-      ? `${room.title} at Hotel Bhopal Inn, Bhopal${room.details?.startingPrice ? `, from ${inr(room.details.startingPrice)} a night` : ''}. ${room.description || ''}`.slice(0, 300)
+      ? `${room.title} at Hotel Bhopal Inn, Bhopal${nightPrice ? `, from ${inr(nightPrice)} a night` : ''}. ${room.description || ''}`.slice(0, 300)
       : 'Air-conditioned rooms at Hotel Bhopal Inn, Danish Nagar, Bhopal.',
     path: `/rooms/${category}`,
     image: images[0],
@@ -67,9 +69,9 @@ const RoomDetail = () => {
         occupancy: room.details?.maxOccupancy ? { '@type': 'QuantitativeValue', description: room.details.maxOccupancy } : undefined,
         amenityFeature: (room.amenities || []).map((a) => ({ '@type': 'LocationFeatureSpecification', name: amenityLabel(a), value: true })),
         containedInPlace: { '@id': `${HOTEL.url}/#hotel` },
-        offers: room.details?.startingPrice ? {
-          '@type': 'Offer', priceCurrency: 'INR', price: room.details.startingPrice, url: `${HOTEL.url}/booking`,
-          priceSpecification: { '@type': 'UnitPriceSpecification', price: room.details.startingPrice, priceCurrency: 'INR', unitText: 'night' },
+        offers: nightPrice ? {
+          '@type': 'Offer', priceCurrency: 'INR', price: nightPrice, url: `${HOTEL.url}/booking`,
+          priceSpecification: { '@type': 'UnitPriceSpecification', price: nightPrice, priceCurrency: 'INR', unitText: 'night' },
         } : undefined,
       },
     ] : undefined,
@@ -93,7 +95,7 @@ const RoomDetail = () => {
   return (
     <SiteLayout overlay>
       <PageHero image={images[0] || PHOTOS.roomDouble} eyebrow="Rooms" title={room.title}>
-        {room.details?.startingPrice > 0 && <>From {inr(room.details.startingPrice)} a night, taxes included</>}
+        {nightPrice > 0 && <>From {inr(nightPrice)} a night, taxes included</>}
       </PageHero>
 
       <section className="section">
@@ -124,7 +126,7 @@ const RoomDetail = () => {
 
           <Reveal as="aside" className="lg:sticky lg:top-28 self-start rounded-[28px] bg-sand p-8 sm:p-10">
             {room.details?.startingPrice > 0 && (
-              <p className="text-[15px] text-ink-soft">From <span className="font-display text-[40px] text-ink">{inr(room.details.startingPrice)}</span> / night</p>
+              <PriceTag room={room} size={40} />
             )}
             <p className="mt-2 text-[15px] text-ink-soft">Best rate on our website. No booking fees.</p>
             <Link to="/booking" state={{ roomId: room._id }} className="pill-clay mt-7 w-full">Check dates & book</Link>

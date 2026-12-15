@@ -35,7 +35,8 @@ const Photo = ({ images, title, soldOut }) => {
 const RoomResultCard = ({ room, nights, onSelect, onOtherDates }) => {
   const soldOut = !room.available;
   const base = room.plans.find((p) => p.code === 'EP') || room.plans[0];
-  const cutTotal = room.cutPrice ? room.cutPrice * nights : 0;
+  const mrp = base.mrp > base.total ? base.mrp : 0;
+  const off = mrp ? Math.round(((mrp - base.total) / mrp) * 100) : 0;
 
   return (
     <article className="bg-white rounded-[24px] border border-line overflow-hidden">
@@ -77,7 +78,12 @@ const RoomResultCard = ({ room, nights, onSelect, onOtherDates }) => {
 
               <div className="mt-auto flex items-end justify-between gap-3 pt-3 border-t border-line">
                 <div>
-                  {cutTotal > base.roomRate && <div className="text-xs text-ink-soft/70 line-through">{inr(cutTotal)}</div>}
+                  {mrp > 0 && (
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-[13px] text-ink-soft/70 line-through">{inr(mrp)}</span>
+                      <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">{off}% off</span>
+                    </div>
+                  )}
                   <div className="font-display text-[30px] text-ink leading-none">{inr(base.total)}</div>
                   <div className="text-[11px] text-ink-soft mt-1">
                     {nights > 1 ? `${nights} nights · ${inr(base.perNight)}/night` : 'per night'} · taxes incl.

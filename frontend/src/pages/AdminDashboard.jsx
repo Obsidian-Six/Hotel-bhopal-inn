@@ -22,8 +22,9 @@ import PostManagement from '@/components/admin/PostManagement';
 import FrontDeskAnalytics from '@/components/admin/FrontDeskAnalytics';
 import AmendmentsManagement from '@/components/admin/AmendmentsManagement';
 import PaytmCrossCheck from '@/components/admin/PaytmCrossCheck';
+import SmartPricing from '@/components/admin/SmartPricing';
 import { socket } from '@/lib/socket';
-import { Tag, Calendar, Users, IndianRupee, Film, Utensils, Camera, TrendingUp, Menu, X as CloseIcon, Package, Mail, MessageSquareWarning } from 'lucide-react';
+import { Tag, Calendar, Gauge, Users, IndianRupee, Film, Utensils, Camera, TrendingUp, Menu, X as CloseIcon, Package, Mail, MessageSquareWarning } from 'lucide-react';
 
 const AdminDashboard = ({ portalMode }) => {
   const { user: authUser, logout, isSuperAdmin: authIsSuperAdmin } = useAuth();
@@ -247,6 +248,13 @@ const AdminDashboard = ({ portalMode }) => {
             <Calendar size={18} className="shrink-0 text-cyan-400" />
             <span className="truncate">Inventory Calendar</span>
           </button>
+          <button 
+            onClick={() => goTab('pricing')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-sm text-xs font-bold uppercase tracking-wider transition-all ${activeTab === 'pricing' ? 'bg-[#BFA37E] text-white shadow-md' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}
+          >
+            <Gauge size={18} className="shrink-0 text-lime-300" />
+            <span className="truncate">Smart Pricing</span>
+          </button>
 
           <button 
             onClick={() => goTab('finance')}
@@ -460,6 +468,8 @@ const AdminDashboard = ({ portalMode }) => {
             <RoomAvailability />
           ) : activeTab === 'inventory' ? (
             <InventoryManagement />
+          ) : activeTab === 'pricing' ? (
+            <SmartPricing isSuperAdmin={isSuperAdminView} />
           ) : activeTab === 'finance' ? (
             <FinanceManagement isSuperAdmin={isSuperAdminView} role={isSuperAdminView ? 'Super Admin' : 'Admin'} />
           ) : activeTab === 'paytm' && isSuperAdminView ? (
