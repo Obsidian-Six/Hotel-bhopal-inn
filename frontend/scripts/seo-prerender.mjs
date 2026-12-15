@@ -20,7 +20,7 @@ const abs = (p) => (/^https?:\/\//.test(p) ? p : `${HOTEL.url}${p}`);
 const ld = (data) => `<script type="application/ld+json" data-page="1">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
 
 const NAV = [
-  ['/', 'Home'], ['/rooms', 'Rooms'], ['/booking', 'Book your stay'], ['/banquet', 'Banquet & birthday parties'],
+  ['/', 'Home'], ['/rooms', 'Rooms'], ['/booking', 'Book your stay'], ['/banquet', 'Birthday decoration & celebrations'],
   ['/menu', 'Food menu'], ['/offers', 'Offers'], ['/gallery', 'Gallery'], ['/about', 'About us'], ['/contact', 'Contact'], ['/faq', 'FAQ'],
 ];
 
