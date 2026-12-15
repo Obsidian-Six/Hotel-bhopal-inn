@@ -12,6 +12,7 @@ const Room = require('../models/Room');
 const RoomUnit = require('../models/RoomUnit');
 const Booking = require('../models/Booking');
 const DailyInventory = require('../models/DailyInventory');
+const { applySmartPrices, getSettings, mrpFor } = require('./smartPricing');
 
 // Meal plans: extra per room per night on top of the room rate.
 const PLANS = {
@@ -78,8 +79,9 @@ async function loadInventory(nights, { roomIds } = {}) {
     const today = todayIST();
     const stays = bookings.map(b => ({ cat: String(b.roomCategory), from: istYmd(b.checkInDate), to: istYmd(b.checkOutDate) }));
 
-    // grid[night][roomId] = { price, free, closed }
+    // grid[night][roomId] = { price, priceSource, free, closed, booked, blocked, rooms }
     const grid = {};
+    const hotel = {};
     for (const night of nights) {
         const row = {};
         let hotelRooms = 0, hotelUsed = 0;
@@ -95,15 +97,19 @@ async function loadInventory(nights, { roomIds } = {}) {
             const repair = night === today ? myUnits.filter(u => u.status === 'Maintenance').length : 0;
             const booked = stays.filter(s => s.cat === id && s.from <= night && s.to > night).length;
             const free = closed ? 0 : Math.max(0, sellable - booked - blocked - repair);
-            const price = o && o.price !== null && o.price !== undefined ? Number(o.price) : Number(room.details?.startingPrice) || 0;
-            row[id] = { price, free, closed, booked, rooms: physical };
+            const manual = !!(o && o.price !== null && o.price !== undefined);
+            const price = manual ? Number(o.price) : Number(room.details?.startingPrice) || 0;
+            row[id] = { price, priceSource: manual ? 'manual' : 'standard', free, closed, booked, blocked, rooms: physical };
             hotelRooms += physical;
             hotelUsed += booked + blocked + repair;
         }
         const hotelFree = Math.max(0, hotelRooms - hotelUsed);
         for (const id of Object.keys(row)) row[id].free = Math.min(row[id].free, hotelFree);
         grid[night] = row;
+        hotel[night] = { used: hotelUsed, rooms: hotelRooms };
     }
+    // Smart pricing: follow the lowest platform price on quiet nights (prices typed by hand win).
+    await applySmartPrices({ nights, rooms: allRooms, grid, hotel });
     return { rooms, grid };
 }
 
@@ -127,6 +133,24 @@ function priceStay({ nightly, plan, adults, children }) {
     };
 }
 
+// "MRP": the crossed-out price shown above the real one. Only the room rate is marked up; meals and extra
+// guests are added at their normal price, so the saving shown is the room discount only.
+function withMrp(priced, nightly, settings) {
+    const mrpRoom = nightly.reduce((a, x) => a + mrpFor(x.price, settings), 0);
+    const mrp = mrpRoom > priced.roomRate ? priced.total + (mrpRoom - priced.roomRate) : 0;
+    return { ...priced, mrp, saving: mrp ? mrp - priced.total : 0 };
+}
+
+// Tonight's website price (smart pricing and hand-set prices included) and its crossed-out MRP, per room type.
+async function tonightPrices() {
+    const today = todayIST();
+    const { grid } = await loadInventory([today]);
+    const settings = await getSettings();
+    const out = {};
+    for (const [id, c] of Object.entries(grid[today])) out[id] = { price: c.price, mrp: mrpFor(c.price, settings) };
+    return out;
+}
+
 const cleanGuests = (adults, children, infants) => ({
     adults: Math.min(MAX_ADULTS, Math.max(1, parseInt(adults, 10) || 2)),
     children: Math.min(MAX_CHILDREN, Math.max(0, parseInt(children, 10) || 0)),
@@ -140,6 +164,7 @@ async function searchStay({ checkIn, checkOut, adults, children }) {
     const g = cleanGuests(adults, children);
     const nights = nightsBetween(checkIn, checkOut);
     const { rooms, grid } = await loadInventory(nights);
+    const settings = await getSettings();
 
     const list = rooms.map(room => {
         const id = String(room._id);
@@ -147,7 +172,7 @@ async function searchStay({ checkIn, checkOut, adults, children }) {
         const roomsLeft = Math.min(...nightly.map(x => x.free));
         const payAtHotel = roomsLeft > 0 && payAtHotelAllowed(nights.map(d => grid[d][id]));
         const soldOutNights = nightly.filter(x => x.free <= 0).map(x => x.date);
-        const plans = Object.keys(PLANS).map(code => ({ code, label: PLANS[code].label, short: PLANS[code].short, ...priceStay({ nightly, plan: code, ...g }) }));
+        const plans = Object.keys(PLANS).map(code => withMrp({ code, label: PLANS[code].label, short: PLANS[code].short, ...priceStay({ nightly, plan: code, ...g }) }, nightly, settings));
         const cut = Number(room.details?.cutPrice) || 0;
         return {
             _id: id,
@@ -186,6 +211,7 @@ async function quoteStay({ roomCategory, checkIn, checkOut, plan, adults, childr
     const { rooms, grid } = await loadInventory(nights, { roomIds: [roomCategory] });
     const room = rooms[0];
     if (!room) return { error: 'This room type is not available for booking.' };
+    const settings = await getSettings();
     const id = String(room._id);
     const nightly = nights.map(d => ({ date: d, price: grid[d][id].price, free: grid[d][id].free }));
     const roomsLeft = Math.max(0, Math.min(...nightly.map(x => x.free)));
@@ -194,7 +220,7 @@ async function quoteStay({ roomCategory, checkIn, checkOut, plan, adults, childr
         nights: nights.length, nightly,
         available: roomsLeft > 0, roomsLeft,
         payAtHotel: roomsLeft > 0 && payAtHotelAllowed(nights.map(d => grid[d][id])),
-        ...priceStay({ nightly, plan, ...g }),
+        ...withMrp(priceStay({ nightly, plan, ...g }), nightly, settings),
     };
 }
 
@@ -222,5 +248,5 @@ async function calendar(from, days) {
 
 module.exports = {
     PLANS, EXTRA_ADULT, PAY_AT_HOTEL_MAX_OCCUPANCY, CHILD_RATE, MAX_ADULTS, MAX_CHILDREN, MAX_NIGHTS,
-    checkStay, searchStay, quoteStay, calendar, loadInventory, nightsBetween, todayIST, addDays,
+    checkStay, searchStay, quoteStay, calendar, loadInventory, tonightPrices, nightsBetween, todayIST, addDays,
 };

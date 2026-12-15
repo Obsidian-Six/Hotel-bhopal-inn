@@ -501,8 +501,13 @@ const CheckoutStep = ({ selection, stay, guests, nights, user, onBack, onSoldOut
             {plan.mealPlan > 0 && <div className="flex justify-between text-ink-soft"><span>Meals</span><span>{inr(plan.mealPlan)}</span></div>}
             {plan.extraPersons > 0 && <div className="flex justify-between text-ink-soft"><span>Extra guests</span><span>{inr(plan.extraPersons)}</span></div>}
             <div className="flex justify-between pt-3 border-t border-line text-[18px] font-medium items-baseline">
-              <span>Total</span><span className="font-display text-[26px] font-normal">{inr(plan.total)}</span>
+              <span>Total</span>
+              <span className="text-right">
+                {plan.mrp > plan.total && <span className="block text-[13px] text-ink-soft/70 line-through">{inr(plan.mrp)}</span>}
+                <span className="font-display text-[26px] font-normal">{inr(plan.total)}</span>
+              </span>
             </div>
+            {plan.saving > 0 && <div className="text-[13px] font-semibold text-emerald-700">You save {inr(plan.saving)} by booking direct</div>}
             <div className="text-[11px] text-ink-soft">Taxes included · no booking fee</div>
             {cancelUntil && <div className="text-xs text-emerald-700 flex items-center gap-1.5 pt-1"><Check size={13} /> Free cancellation till {niceDate(cancelUntil, 'd MMM')}</div>}
           </div>
