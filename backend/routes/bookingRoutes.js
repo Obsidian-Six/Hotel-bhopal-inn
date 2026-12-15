@@ -17,6 +17,7 @@ const Transaction = require('../models/Transaction');
 const { markNoShow, NOT_ARRIVED } = require('../utils/noShow');
 const { quoteStay } = require('../utils/bookingEngine');
 const { encrypt, decrypt } = require('../utils/crypto');
+const { addFoodOrderToBooking } = require('../utils/foodOrder');
 const axios = require('axios');
 const crypto = require('crypto');
 const nodemailer = require('nodemailer');
@@ -878,80 +879,15 @@ router.post('/:id/food-order', protect, admin, async (req, res) => {
     try {
         const booking = await Booking.findById(req.params.id);
         if (!booking) return res.status(404).json({ message: 'Booking not found' });
-        if (booking.status === 'Cancelled') return res.status(400).json({ message: 'This booking is cancelled' });
-
-        const raw = Array.isArray(req.body.items) ? req.body.items : [];
-        const items = raw.map(i => ({
-            name: String(i.name || '').trim().slice(0, 80),
-            qty: Math.round(Number(i.qty) || 0),
-            rate: Math.round((Number(i.rate) || 0) * 100) / 100
-        })).filter(i => i.name && i.qty > 0 && i.rate >= 0);
-        if (!items.length) return res.status(400).json({ message: 'Add at least one food item' });
-        if (items.length > 60) return res.status(400).json({ message: 'Too many items in one order' });
-        const amount = Math.round(items.reduce((s, i) => s + i.qty * i.rate, 0) * 100) / 100;
-        if (amount <= 0) return res.status(400).json({ message: 'Order total must be more than ₹0' });
-
-        const notes = String(req.body.notes || '').trim().slice(0, 200);
-        const allowedModes = ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Online'];
-        const paidNow = req.body.paidNow && allowedModes.includes(req.body.paidNow.mode) ? req.body.paidNow.mode : '';
         const staffName = req.user ? `${req.user.firstName} ${req.user.lastName}`.trim() : 'FrontDesk';
-
-        // KOT number: running count for today across all guests, e.g. KOT-1511-04
-        const now = new Date();
-        const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-        const dayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-        const agg = await Booking.aggregate([
-            { $unwind: '$financials.extraCharges' },
-            { $match: { 'financials.extraCharges.kotNo': { $nin: ['', null] }, 'financials.extraCharges.date': { $gte: dayStart, $lte: dayEnd } } },
-            { $count: 'n' }
-        ]);
-        const seq = ((agg[0] && agg[0].n) || 0) + 1;
-        const kotNo = `KOT-${String(now.getDate()).padStart(2, '0')}${String(now.getMonth() + 1).padStart(2, '0')}-${String(seq).padStart(2, '0')}`;
-
-        const itemsText = items.map(i => `${i.name} x${i.qty}`).join(', ');
-        booking.financials.extraCharges.push({
-            description: `Food Bill ${kotNo}: ${itemsText}`.slice(0, 500),
-            amount,
-            source: 'F&B',
-            date: now,
-            items,
-            kotNo,
-            notes,
-            paidMode: paidNow,
-            staff: staffName
+        const { kotNo, amount } = await addFoodOrderToBooking(booking, {
+            items: req.body.items,
+            notes: req.body.notes,
+            paidNowMode: req.body.paidNow && req.body.paidNow.mode,
+            staffName,
+            io: req.app.get('socketio')
         });
-        booking.financials.totalAmount = (booking.financials.totalAmount || 0) + amount;
-
-        let payEntry = null;
-        if (paidNow) {
-            booking.financials.paymentHistory.push({ amount, mode: paidNow, staff: staffName, note: `Food bill ${kotNo} paid`, timestamp: now });
-            payEntry = booking.financials.paymentHistory[booking.financials.paymentHistory.length - 1];
-            booking.financials.amountPaid = (booking.financials.amountPaid || 0) + amount;
-        }
-        booking.financials.balance = (booking.financials.totalAmount || 0) - (booking.financials.amountPaid || 0);
-        await booking.save();
-
-        if (payEntry) {
-            await new Transaction({
-                type: 'Income',
-                category: 'F&B',
-                amount: encrypt(String(amount)),
-                description: encrypt(`Food Bill ${kotNo} (${paidNow}) - ${booking.guestDetails?.firstName || ''} ${booking.guestDetails?.lastName || ''} - Ref #${booking._id.toString().slice(-8)}`),
-                paymentMode: paidNow,
-                recordedBy: staffName,
-                approved: true,
-                date: now,
-                booking: booking._id,
-                paymentId: payEntry._id
-            }).save();
-        }
-
         const updated = await Booking.findById(booking._id).populate('roomCategory').populate('roomUnit');
-        const io = req.app.get('socketio');
-        if (io) {
-            io.emit('booking_updated', { type: 'charge', bookingId: booking._id });
-            if (payEntry) io.emit('finance_updated', { bookingId: booking._id });
-        }
         res.json({ booking: updated, kotNo, amount });
     } catch (err) {
         console.error('Food order error:', err);

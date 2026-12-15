@@ -9,6 +9,7 @@ import { BookDirect } from '@/site/sections';
 import { PHOTOS, mediaUrl, isWebImage } from '@/site/hotel';
 import { roomPath } from '@/site/seoPages';
 import { inr } from '@/components/booking/bookingUtils';
+import PriceTag from '@/components/booking/PriceTag';
 
 const RoomRow = ({ room, flip }) => {
   const img = room.images?.find(isWebImage) || room.images?.[0];
@@ -46,7 +47,7 @@ const RoomRow = ({ room, flip }) => {
         {room.amenities?.length > 0 && <p className="mt-6 text-[15px] text-ink-soft">{room.amenities.join(' · ')}</p>}
         <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-5">
           {room.details?.startingPrice > 0 && (
-            <p className="text-[15px] text-ink-soft">From <span className="font-display text-[30px] text-ink">{inr(room.details.startingPrice)}</span> / night</p>
+            <PriceTag room={room} size={30} />
           )}
           <div className="flex flex-wrap gap-3">
             <Link to="/booking" state={{ roomId: room._id }} className="pill-clay">Book your stay</Link>
@@ -76,7 +77,7 @@ const Compare = ({ rooms }) => {
             <tbody>
               <tr className="border-b border-line">
                 <td className="py-4 pl-4">From, per night</td>
-                {rooms.map((r) => <td key={r._id} className="py-4 px-4 text-center">{r.details?.startingPrice ? inr(r.details.startingPrice) : '—'}</td>)}
+                {rooms.map((r) => <td key={r._id} className="py-4 px-4 text-center">{(r.details?.tonightPrice || r.details?.startingPrice) ? inr(r.details.tonightPrice || r.details.startingPrice) : "—"}</td>)}
               </tr>
               {all.map((a) => (
                 <tr key={a} className="border-b border-line last:border-0">

@@ -48,6 +48,8 @@ JWT_SECRET=your_secure_random_string
 FRONTEND_URL=http://localhost:5173
 EMAIL_USER=your_email@gmail.com
 EMAIL_PASS=your_app_password
+# Optional: Smart Pricing reads OTA prices through SerpApi (Google Hotels). The key can also be pasted in the admin.
+SERPAPI_KEY=your_serpapi_key
 ```
 
 ### 3. Frontend Setup

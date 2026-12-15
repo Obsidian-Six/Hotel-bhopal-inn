@@ -6,6 +6,7 @@ import { HOTEL, NEARBY, mediaUrl, isWebImage } from './hotel';
 import { roomPath } from './seoPages';
 import StaySearchBar from '@/components/booking/StaySearchBar';
 import { DIRECT_BENEFITS, todayYmd, shiftYmd, inr } from '@/components/booking/bookingUtils';
+import PriceTag from '@/components/booking/PriceTag';
 
 // Sections used on more than one page.
 
@@ -58,9 +59,7 @@ export const RoomCard = ({ room, priority }) => {
         {room.description && <p className="mt-4 text-[17px] leading-relaxed text-ink/85 line-clamp-3">{room.description}</p>}
         <div className="mt-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-5 pt-6 border-t border-line mt-auto">
           {room.details?.startingPrice > 0 && (
-            <p className="text-[15px] text-ink-soft">
-              From <span className="font-display text-[28px] text-ink">{inr(room.details.startingPrice)}</span> / night
-            </p>
+            <PriceTag room={room} size={28} />
           )}
           <div className="flex flex-wrap gap-3">
             <Link to="/booking" state={{ roomId: room._id }} className="pill-clay">Book your stay</Link>

@@ -13,6 +13,7 @@ import { PageHero, Reveal, SectionIntro, Spinner } from '@/site/ui';
 import { BookDirect, RoomCard } from '@/site/sections';
 import { HOTEL, PHOTOS, mediaUrl, isWebImage } from '@/site/hotel';
 import { inr } from '@/components/booking/bookingUtils';
+import PriceTag from '@/components/booking/PriceTag';
 
 const amenityIcon = (name) => {
   const a = name.toLowerCase();
@@ -47,6 +48,7 @@ const RoomDetail = () => {
   const [viewer, setViewer] = useState(null);
 
   const ok = room && room._id;
+  const nightPrice = ok ? (Number(room.details?.tonightPrice) || Number(room.details?.startingPrice) || 0) : 0;
   const images = ok ? (room.images || []).filter(isWebImage).map((p) => mediaUrl(p)) : [];
   const others = (Array.isArray(all) ? all : []).filter((r) => r.isActive !== false && r.category !== category);
 
@@ -66,7 +68,7 @@ const RoomDetail = () => {
         url: `${HOTEL.url}${path}`,
         images: images.length ? images : [page?.image],
         amenityLabel,
-        price: ok ? Number(room.details?.startingPrice) : undefined,
+        price: ok ? (nightPrice || Number(room.details?.startingPrice) || undefined) : undefined,
       }),
     ] : undefined,
   });
@@ -92,7 +94,7 @@ const RoomDetail = () => {
   return (
     <SiteLayout overlay>
       <PageHero image={images[0] || PHOTOS.roomDouble} eyebrow="Rooms" title={room.title}>
-        {room.details?.startingPrice > 0 && <>From {inr(room.details.startingPrice)} a night, taxes included</>}
+        {nightPrice > 0 && <>From {inr(nightPrice)} a night, taxes included</>}
       </PageHero>
 
       <section className="section">
@@ -123,7 +125,7 @@ const RoomDetail = () => {
 
           <Reveal as="aside" className="lg:sticky lg:top-28 self-start rounded-[28px] bg-sand p-8 sm:p-10">
             {room.details?.startingPrice > 0 && (
-              <p className="text-[15px] text-ink-soft">From <span className="font-display text-[40px] text-ink">{inr(room.details.startingPrice)}</span> / night</p>
+              <PriceTag room={room} size={40} />
             )}
             <p className="mt-2 text-[15px] text-ink-soft">Best rate on our website. No booking fees.</p>
             <Link to="/booking" state={{ roomId: room._id }} className="pill-clay mt-7 w-full">Check dates & book</Link>

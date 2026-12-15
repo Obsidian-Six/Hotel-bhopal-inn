@@ -12,6 +12,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { socket } from '@/lib/socket';
 import FrontDeskAnalytics from './FrontDeskAnalytics';
 import FoodBill from './FoodBill';
+import RoomServiceOrders from './RoomServiceOrders';
 import GuestJourney, { checkoutDueAt } from './GuestJourney';
 import RoomMove from './RoomMove';
 import { istDay, todayIST, addDays, dayLabel, dayBuckets, groupByCheckIn, bookingComNoShowState } from '@/lib/deskDays';
@@ -1751,6 +1752,12 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
+          <RoomServiceOrders
+            onBookingUpdated={(updated) => {
+              fetchData();
+              if (selectedBooking && selectedBooking._id === updated._id) setSelectedBooking(updated);
+            }}
+          />
           <button 
             onClick={() => openFoodBillModal()}
             className="bg-[#1A2B48] hover:bg-[#253d66] text-white px-5 py-2.5 rounded-sm text-[11px] font-black uppercase tracking-wider flex items-center gap-2 shadow-md transition-all hover:scale-[1.02] active:scale-95 border border-slate-700"

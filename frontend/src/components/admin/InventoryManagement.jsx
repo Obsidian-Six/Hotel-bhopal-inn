@@ -240,7 +240,7 @@ const InventoryManagement = () => {
       return {
           status: override?.status || 'Bookable',
           roomsToSell: override?.roomsToSell !== null && override?.roomsToSell !== undefined ? override.roomsToSell : (room.details?.noOfRooms || 10),
-          price: override?.price !== null && override?.price !== undefined ? override.price : room.details.startingPrice,
+          price: override?.price !== null && override?.price !== undefined ? override.price : (data.smartPrices?.[`${roomId}|${dateStr}`] ?? room.details.startingPrice),
           netBooked: Math.max(override?.bookingsCount || 0, netBookedCalculated),
           blockedCount: override?.blockedCount || 0
       };

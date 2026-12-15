@@ -102,6 +102,8 @@ const stockRoutes = require('./routes/stockRoutes');
 const mailRoutes = require('./routes/mailRoutes');
 const guestReviewRoutes = require('./routes/guestReviewRoutes');
 const paytmRoutes = require('./routes/paytmRoutes');
+const roomServiceRoutes = require('./routes/roomServiceRoutes');
+const pricingRoutes = require('./routes/pricingRoutes');
 
 app.use(require('./middleware/demoMode'));
 app.use('/api/hero-images', heroRoutes);
@@ -124,6 +126,8 @@ app.use('/api/guest-reviews', guestReviewRoutes);
 app.use('/api/posts', postRoutes);
 app.use('/api/amendments', amendmentRoutes);
 app.use('/api/paytm', paytmRoutes);
+app.use('/api/room-service', roomServiceRoutes);
+app.use('/api/pricing', pricingRoutes);
 
 // Serve frontend static build if available
 const frontendDistPath = path.join(__dirname, '../frontend/dist');
@@ -155,6 +159,8 @@ server.listen(PORT, () => {
     if (process.env.MAIL_SYNC !== 'off') require('./utils/mailSync').startMailSync(app);
     // Paytm payments pull every 30 minutes (needs PAYTM_MID + PAYTM_MERCHANT_KEY). PAYTM_SYNC=off disables it.
     if (process.env.PAYTM_SYNC !== 'off' && process.env.DEMO_MODE !== 'on') require('./utils/paytm').startPaytmSync(app);
+    // Smart pricing: read platform prices daily at 6 AM India time. SMART_PRICING=off disables it.
+    if (process.env.SMART_PRICING !== 'off' && process.env.DEMO_MODE !== 'on') require('./utils/smartPricing').startSmartPricing(app);
     // Demo copy: fill with sample data and reset nightly (DEMO_MODE=on only)
     if (process.env.DEMO_MODE === 'on') require('./utils/demoSeed').startDemo(PORT);
 });
