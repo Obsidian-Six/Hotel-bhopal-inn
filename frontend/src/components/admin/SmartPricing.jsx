@@ -48,7 +48,7 @@ const SmartPricing = ({ isSuperAdmin }) => {
       const [b, s] = await Promise.all([axios.get(`${API}/board?from=${from}&days=14`), axios.get(`${API}/status`)]);
       setBoard(b.data); setStatus(s.data);
       setRules(r => r || {
-        enabled: s.data.enabled, beatBy: s.data.beatBy, busyAt: s.data.busyAt, detailDays: s.data.detailDays, calendarDays: s.data.calendarDays,
+        enabled: s.data.enabled, beatBy: s.data.beatBy, busyAt: s.data.busyAt, mrpMarkup: s.data.mrpMarkup, detailDays: s.data.detailDays, calendarDays: s.data.calendarDays,
         floors: Object.fromEntries(s.data.rooms.map(x => [x._id, x.floorSet ? x.floor : ''])),
       });
       if (isSuperAdmin && (!s.data.keyIn || !s.data.propertyToken)) setShowSetup(true);
@@ -166,12 +166,15 @@ const SmartPricing = ({ isSuperAdmin }) => {
 
           <div>
             <h3 className="font-bold text-slate-800 text-sm mb-2">3. Rules</h3>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 max-w-3xl">
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-3 max-w-3xl">
               <label className="text-xs text-slate-600">Beat the lowest platform price by (₹)
                 <input className={input} type="number" min="0" value={rules.beatBy} onChange={e => setRules({ ...rules, beatBy: e.target.value })} />
               </label>
               <label className="text-xs text-slate-600">Busy night from (% booked)
                 <input className={input} type="number" min="1" max="100" value={rules.busyAt} onChange={e => setRules({ ...rules, busyAt: e.target.value })} />
+              </label>
+              <label className="text-xs text-slate-600">Crossed-out MRP, % above the price (0 hides it)
+                <input className={input} type="number" min="0" max="200" value={rules.mrpMarkup} onChange={e => setRules({ ...rules, mrpMarkup: e.target.value })} />
               </label>
               <label className="text-xs text-slate-600">Read each platform for the next (nights)
                 <input className={input} type="number" min="0" max="60" value={rules.detailDays} onChange={e => setRules({ ...rules, detailDays: e.target.value })} />

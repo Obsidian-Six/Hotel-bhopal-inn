@@ -62,6 +62,13 @@ const keyFromEnv = () => !!(process.env.SERPAPI_KEY || '').trim();
 const apiKey = (s) => (process.env.SERPAPI_KEY || '').trim() || decrypt(s?.apiKeyEnc);
 
 // ---------- the pricing rule (pure, so it is easy to test) ----------
+// The crossed-out price shown above the selling price (rounded up to ₹100). 0 = none.
+function mrpFor(price, s) {
+    const m = Number(s?.mrpMarkup ?? 50);
+    if (!(m > 0) || !(price > 0)) return 0;
+    return Math.ceil((price * (1 + m / 100)) / 100) * 100;
+}
+
 // Prices end in 9 (₹1,849 rather than ₹1,853), rounded down.
 const tidy = (n) => Math.max(0, Math.floor(n / 10) * 10 - 1);
 
@@ -246,6 +253,6 @@ function startSmartPricing(app) {
 
 module.exports = {
     getSettings, clearCache, encrypt, apiKey, keyFromEnv,
-    decidePrice, floorFor, applySmartPrices, tidy,
+    decidePrice, floorFor, applySmartPrices, tidy, mrpFor,
     findHotel, refreshMarket, startSmartPricing, FLOOR_SHARE,
 };

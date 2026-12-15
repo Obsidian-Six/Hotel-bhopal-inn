@@ -13,6 +13,8 @@ const PricingSettingsSchema = new mongoose.Schema({
     busyAt: { type: Number, default: 60 },
     // Never sell below this, per room type (rupees per night, taxes included). Missing = 70% of the standard rate.
     floors: [{ roomCategory: { type: mongoose.Schema.Types.ObjectId, ref: 'Room' }, price: Number, _id: false }],
+    // Crossed-out "MRP" shown next to the price: this % above the selling price, rounded up to ₹100. 0 hides it.
+    mrpMarkup: { type: Number, default: 50 },
     // Google Hotels listing of the hotel (from the SerpApi Google Hotels search).
     propertyToken: { type: String, default: '' },
     propertyName: { type: String, default: '' },

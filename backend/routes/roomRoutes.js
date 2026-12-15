@@ -1,4 +1,5 @@
 const express = require('express');
+const { tonightPrices } = require('../utils/bookingEngine');
 const router = express.Router();
 const { protect, admin } = require('../middleware/auth');
 const Room = require('../models/Room');
@@ -41,6 +42,15 @@ router.get('/', async (req, res) => {
             return roomObj;
         });
 
+        // Tonight's live website price and its crossed-out MRP, for the rooms pages.
+        try {
+            const tonight = await tonightPrices();
+            for (const r of roomsWithTodayPrice) {
+                const t = tonight[String(r._id)];
+                if (t) { r.details.tonightPrice = t.price; r.details.mrp = t.mrp > t.price ? t.mrp : 0; }
+            }
+        } catch (e) { /* pages fall back to the starting price */ }
+
         res.json(roomsWithTodayPrice);
     } catch (err) {
         res.status(500).json({ message: err.message });
@@ -68,6 +78,10 @@ router.get('/:category', async (req, res) => {
         if (override) {
             roomObj.details.startingPrice = override.price;
         }
+        try {
+            const t = (await tonightPrices())[String(room._id)];
+            if (t) { roomObj.details.tonightPrice = t.price; roomObj.details.mrp = t.mrp > t.price ? t.mrp : 0; }
+        } catch (e) { /* falls back to the starting price */ }
 
         res.json(roomObj);
     } catch (err) {

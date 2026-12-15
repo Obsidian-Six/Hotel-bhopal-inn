@@ -31,7 +31,7 @@ router.get('/status', protect, admin, async (req, res) => {
         let account = null;
         if (key && req.query.account === '1') { try { account = await serpAccount(key); } catch (e) { account = { error: 'Could not reach SerpApi' }; } }
         res.json({
-            enabled: s.enabled, beatBy: s.beatBy, busyAt: s.busyAt, detailDays: s.detailDays, calendarDays: s.calendarDays,
+            enabled: s.enabled, beatBy: s.beatBy, busyAt: s.busyAt, mrpMarkup: s.mrpMarkup ?? 50, detailDays: s.detailDays, calendarDays: s.calendarDays,
             propertyToken: s.propertyToken, propertyName: s.propertyName, lastRun: s.lastRun || null,
             keyIn: key ? (sp.keyFromEnv() ? 'server' : 'admin') : '',
             account,
@@ -52,6 +52,7 @@ router.put('/settings', protect, superAdmin, async (req, res) => {
         const int = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v))));
         if (b.beatBy !== undefined && Number.isFinite(Number(b.beatBy))) set.beatBy = int(b.beatBy, 0, 5000);
         if (b.busyAt !== undefined && Number.isFinite(Number(b.busyAt))) set.busyAt = int(b.busyAt, 1, 100);
+        if (b.mrpMarkup !== undefined && Number.isFinite(Number(b.mrpMarkup))) set.mrpMarkup = int(b.mrpMarkup, 0, 200);
         if (b.detailDays !== undefined && Number.isFinite(Number(b.detailDays))) set.detailDays = int(b.detailDays, 0, 60);
         if (b.calendarDays !== undefined && Number.isFinite(Number(b.calendarDays))) set.calendarDays = int(b.calendarDays, 0, 365);
         if (Array.isArray(b.floors)) {
