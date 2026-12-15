@@ -12,6 +12,7 @@ const Room = require('../models/Room');
 const RoomUnit = require('../models/RoomUnit');
 const Booking = require('../models/Booking');
 const DailyInventory = require('../models/DailyInventory');
+const { applySmartPrices } = require('./smartPricing');
 
 // Meal plans: extra per room per night on top of the room rate.
 const PLANS = {
@@ -78,8 +79,9 @@ async function loadInventory(nights, { roomIds } = {}) {
     const today = todayIST();
     const stays = bookings.map(b => ({ cat: String(b.roomCategory), from: istYmd(b.checkInDate), to: istYmd(b.checkOutDate) }));
 
-    // grid[night][roomId] = { price, free, closed }
+    // grid[night][roomId] = { price, priceSource, free, closed, booked, blocked, rooms }
     const grid = {};
+    const hotel = {};
     for (const night of nights) {
         const row = {};
         let hotelRooms = 0, hotelUsed = 0;
@@ -95,15 +97,19 @@ async function loadInventory(nights, { roomIds } = {}) {
             const repair = night === today ? myUnits.filter(u => u.status === 'Maintenance').length : 0;
             const booked = stays.filter(s => s.cat === id && s.from <= night && s.to > night).length;
             const free = closed ? 0 : Math.max(0, sellable - booked - blocked - repair);
-            const price = o && o.price !== null && o.price !== undefined ? Number(o.price) : Number(room.details?.startingPrice) || 0;
-            row[id] = { price, free, closed, booked, rooms: physical };
+            const manual = !!(o && o.price !== null && o.price !== undefined);
+            const price = manual ? Number(o.price) : Number(room.details?.startingPrice) || 0;
+            row[id] = { price, priceSource: manual ? 'manual' : 'standard', free, closed, booked, blocked, rooms: physical };
             hotelRooms += physical;
             hotelUsed += booked + blocked + repair;
         }
         const hotelFree = Math.max(0, hotelRooms - hotelUsed);
         for (const id of Object.keys(row)) row[id].free = Math.min(row[id].free, hotelFree);
         grid[night] = row;
+        hotel[night] = { used: hotelUsed, rooms: hotelRooms };
     }
+    // Smart pricing: follow the lowest platform price on quiet nights (prices typed by hand win).
+    await applySmartPrices({ nights, rooms: allRooms, grid, hotel });
     return { rooms, grid };
 }
 
