@@ -104,12 +104,12 @@ export const PAGES = [
   },
   {
     path: '/banquet',
-    title: 'Birthday Decoration, Rooftop Party & Small Party Hall in Bhopal | Hotel Bhopal Inn',
-    description: `Birthday room decoration from ₹499, candlelight rooftop parties and a family hall for up to ${HALL.maxGuests} guests at Hotel Bhopal Inn, Danish Nagar, Bhopal. Plan yours on WhatsApp ${HOTEL.phone2Label}.`,
+    title: 'Birthday Decoration & Rooftop Party in Bhopal | Hotel Bhopal Inn',
+    description: `Birthday room decoration from ₹499, rooftop parties and a family hall for up to ${HALL.maxGuests} guests in Danish Nagar, Bhopal. WhatsApp ${HOTEL.phone2Label} to plan.`,
     image: PHOTOS.banquet,
-    h1: 'Banquet hall and birthday parties at Hotel Bhopal Inn',
-    intro: `A hall for up to ${HALL.maxGuests} guests, made for small gatherings: birthday parties, birthday decoration, anniversaries and family days. Food from our own kitchen. For event bookings, WhatsApp or call ${HOTEL.phone2Label}.`,
-    schema: () => [crumbs(['Banquet & Events', '/banquet']), hallSchema()],
+    h1: 'Birthday decoration, rooftop parties and a family hall in Bhopal',
+    intro: `A hall for up to ${HALL.maxGuests} guests, made for small gatherings: birthday parties, anniversaries and family days. Birthday room decoration and rooftop parties too. Food from our own kitchen. For event bookings, WhatsApp or call ${HOTEL.phone2Label}.`,
+    schema: () => [crumbs(['Celebrations', '/banquet']), hallSchema()],
     changefreq: 'monthly', priority: 0.8,
   },
   {
