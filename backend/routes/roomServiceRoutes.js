@@ -47,7 +47,8 @@ const guestView = (o) => ({
 router.get('/rooms', async (req, res) => {
     try {
         const units = await RoomUnit.find().select('roomNumber').lean();
-        const rooms = units.map(u => u.roomNumber).filter(Boolean)
+        // Guests never see test units (room numbers starting with TEST).
+        const rooms = units.map(u => u.roomNumber).filter(n => n && !/^test/i.test(String(n)))
             .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
         res.json({ rooms });
     } catch (err) {
