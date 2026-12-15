@@ -5,6 +5,8 @@ import {
   ArrowLeft, Lock, Star, Check, Loader2, AlertCircle, CalendarDays, Users, Coffee, UtensilsCrossed, BedDouble,
 } from 'lucide-react';
 import SiteLayout from '@/site/SiteLayout';
+import useSeo from '@/site/useSeo';
+import { seoFor } from '@/site/seoPages';
 import LoginModal from '@/components/layout/LoginModal';
 import { useAuth } from '@/lib/AuthContext';
 import StaySearchBar from '@/components/booking/StaySearchBar';
@@ -38,6 +40,7 @@ const initialGuests = (params, state) => ({
 });
 
 const Booking = () => {
+  useSeo(seoFor('/booking'));
   const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -107,20 +110,6 @@ const Booking = () => {
     if (room) setTimeout(() => document.getElementById(`room-${room._id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
   }, [result]);
 
-  // Page title and description for Google / link previews
-  useEffect(() => {
-    const prevTitle = document.title;
-    document.title = 'Book Hotel Bhopal Inn Direct | Official Site, Live Room Availability, Bhopal';
-    const setMeta = (name, content) => {
-      let m = document.querySelector(`meta[name="${name}"]`);
-      if (!m) { m = document.createElement('meta'); m.setAttribute('name', name); document.head.appendChild(m); }
-      const old = m.getAttribute('content');
-      m.setAttribute('content', content);
-      return () => (old === null ? m.remove() : m.setAttribute('content', old));
-    };
-    const undo = setMeta('description', 'Book Hotel Bhopal Inn on the official website. See live room availability and prices, no booking fees, instant confirmation, and pay at hotel on most dates. Danish Nagar, Bhopal.');
-    return () => { document.title = prevTitle; undo(); };
-  }, []);
 
   const doSearch = (s = stay, g = guests) => {
     setSelection(null);

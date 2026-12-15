@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Minus, Plus, X, ShoppingBag } from 'lucide-react';
 import SiteLayout from '@/site/SiteLayout';
-import useSeo, { breadcrumbSchema } from '@/site/useSeo';
+import useSeo from '@/site/useSeo';
+import { seoFor } from '@/site/seoPages';
 import useApi from '@/site/useApi';
 import { PageHero, Reveal, SectionIntro, Spinner, WhatsAppIcon } from '@/site/ui';
 import { PHOTOS, mediaUrl, waLink } from '@/site/hotel';
@@ -88,13 +89,7 @@ const FoodMenu = () => {
     setErr('');
   };
 
-  useSeo({
-    title: 'Food Menu & Room Service | Order Food | Hotel Bhopal Inn, Bhopal',
-    description: 'See the full food menu at Hotel Bhopal Inn, Bhopal: breakfast, thalis, main course, biryani, snacks, pizza and drinks. Order on WhatsApp for your room.',
-    path: '/menu',
-    image: PHOTOS.buffet,
-    schema: breadcrumbSchema([['Home', '/'], ['Food Menu', '/menu']]),
-  });
+  useSeo(seoFor('/menu'));
 
   const loading = (cats.loading || items.loading) && !categories.length;
 

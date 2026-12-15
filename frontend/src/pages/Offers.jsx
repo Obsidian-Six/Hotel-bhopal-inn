@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import SiteLayout from '@/site/SiteLayout';
-import useSeo, { breadcrumbSchema } from '@/site/useSeo';
+import useSeo from '@/site/useSeo';
+import { seoFor } from '@/site/seoPages';
 import useApi from '@/site/useApi';
 import { PageHero, Reveal, SectionIntro, Spinner } from '@/site/ui';
 import { BookDirect } from '@/site/sections';
@@ -10,12 +11,7 @@ const Offers = () => {
   const { data, loading } = useApi('/api/offers/active', []);
   const offers = Array.isArray(data) ? data : [];
 
-  useSeo({
-    title: 'Hotel Offers & Deals in Bhopal | Book Direct | Hotel Bhopal Inn',
-    description: 'Current offers at Hotel Bhopal Inn, Bhopal. Book on our official website for the best rate, no booking fees and pay at hotel on most dates.',
-    path: '/offers',
-    schema: breadcrumbSchema([['Home', '/'], ['Offers', '/offers']]),
-  });
+  useSeo(seoFor('/offers'));
 
   return (
     <SiteLayout overlay>

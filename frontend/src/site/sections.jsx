@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Check, ArrowUpRight } from 'lucide-react';
 import { Reveal, SectionIntro } from './ui';
 import { HOTEL, NEARBY, mediaUrl, isWebImage } from './hotel';
+import { roomPath } from './seoPages';
 import StaySearchBar from '@/components/booking/StaySearchBar';
 import { DIRECT_BENEFITS, todayYmd, shiftYmd, inr } from '@/components/booking/bookingUtils';
 
@@ -39,7 +40,7 @@ export const RoomCard = ({ room, priority }) => {
   const facts = [room.details?.bedType, room.details?.maxOccupancy, room.details?.view].filter(Boolean);
   return (
     <Reveal as="article" className="group flex flex-col">
-      <Link to={`/rooms/${room.category}`} className="relative block aspect-[4/3] overflow-hidden rounded-[28px] bg-sand">
+      <Link to={roomPath(room.category)} className="relative block aspect-[4/3] overflow-hidden rounded-[28px] bg-sand">
         <span className="absolute inset-0 grid place-items-center font-display text-[22px] text-ink-soft/60" aria-hidden="true">{room.title}</span>
         {img && (
           <img
@@ -52,7 +53,7 @@ export const RoomCard = ({ room, priority }) => {
         )}
       </Link>
       <div className="pt-7 flex flex-col flex-1">
-        <h3 className="display-md"><Link to={`/rooms/${room.category}`}>{room.title}</Link></h3>
+        <h3 className="display-md"><Link to={roomPath(room.category)}>{room.title}</Link></h3>
         {facts.length > 0 && <p className="mt-3 text-[15px] text-ink-soft">{facts.join(' · ')}</p>}
         {room.description && <p className="mt-4 text-[17px] leading-relaxed text-ink/85 line-clamp-3">{room.description}</p>}
         <div className="mt-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-5 pt-6 border-t border-line mt-auto">
@@ -63,7 +64,7 @@ export const RoomCard = ({ room, priority }) => {
           )}
           <div className="flex flex-wrap gap-3">
             <Link to="/booking" state={{ roomId: room._id }} className="pill-clay">Book your stay</Link>
-            <Link to={`/rooms/${room.category}`} className="pill-line">Explore room</Link>
+            <Link to={roomPath(room.category)} className="pill-line">Explore room</Link>
           </div>
         </div>
       </div>

@@ -7,7 +7,8 @@ import {
 import useApi from '@/site/useApi';
 import SiteLayout from '@/site/SiteLayout';
 import HeroVideo from '@/site/HeroVideo';
-import useSeo, { faqSchema } from '@/site/useSeo';
+import useSeo from '@/site/useSeo';
+import { seoFor } from '@/site/seoPages';
 import { Reveal, SectionIntro, Accordion, InstagramIcon } from '@/site/ui';
 import { HOTEL, PHOTOS, HIGHLIGHTS, FAQS, GOOGLE_RATING, GOOGLE_REVIEWS, mediaUrl, isWebImage } from '@/site/hotel';
 import { BookDirect, RoomCard, OfferCard, Location } from '@/site/sections';
@@ -284,12 +285,7 @@ const Home = () => {
   const offers = useApi('/api/offers/active', []).data;
   const posts = useApi('/api/posts', []).data;
 
-  useSeo({
-    title: 'Hotel Bhopal Inn | Hotel near Rani Kamlapati Station, Bhopal | Official Site',
-    description: 'Book Hotel Bhopal Inn direct for the best rate. Air-conditioned rooms, free Wi-Fi, 24-hour hot water and a banquet hall in Danish Nagar, 10 minutes from Rani Kamlapati Railway Station. Pay at hotel on most dates.',
-    path: '/',
-    schema: faqSchema(HOME_FAQS),
-  });
+  useSeo(seoFor('/'));
 
   const activeRooms = (Array.isArray(rooms) ? rooms : []).filter((r) => r.isActive !== false);
 

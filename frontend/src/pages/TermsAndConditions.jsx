@@ -1,9 +1,10 @@
 import SiteLayout from '@/site/SiteLayout';
 import useSeo from '@/site/useSeo';
+import { seoFor } from '@/site/seoPages';
 import { FileText, Mail, Globe, AlertCircle, HelpCircle } from 'lucide-react';
 
 const TermsAndConditions = () => {
-  useSeo({ title: 'Terms & Conditions | Hotel Bhopal Inn', description: 'The terms that apply when you use the Hotel Bhopal Inn website or book a stay with us.', path: '/terms' });
+  useSeo(seoFor('/terms'));
   return (
     <SiteLayout>
       <div className="policy pt-16 sm:pt-24 pb-24">

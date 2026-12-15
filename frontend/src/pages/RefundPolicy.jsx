@@ -1,9 +1,10 @@
 import SiteLayout from '@/site/SiteLayout';
 import useSeo from '@/site/useSeo';
+import { seoFor } from '@/site/seoPages';
 import { ShieldCheck, Mail, Globe, BadgePercent, XCircle, RotateCcw, AlertTriangle, HelpCircle, FileText } from 'lucide-react';
 
 const RefundPolicy = () => {
-  useSeo({ title: 'Refund & Cancellation Policy | Hotel Bhopal Inn', description: 'Cancellation and refund rules for stays at Hotel Bhopal Inn, Bhopal.', path: '/refund' });
+  useSeo(seoFor('/refund'));
   return (
     <SiteLayout>
       <div className="policy pt-16 sm:pt-24 pb-24">

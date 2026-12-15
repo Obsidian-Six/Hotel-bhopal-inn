@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import SiteLayout from '@/site/SiteLayout';
-import useSeo, { breadcrumbSchema } from '@/site/useSeo';
+import useSeo from '@/site/useSeo';
+import { seoFor } from '@/site/seoPages';
 import { PageHero, Reveal, SectionIntro } from '@/site/ui';
 import { Location } from '@/site/sections';
 import { HOTEL, PHOTOS } from '@/site/hotel';
@@ -15,13 +16,7 @@ const REASONS = [
 ];
 
 const About = () => {
-  useSeo({
-    title: 'About Hotel Bhopal Inn by Ten on Ten Stays | Bhopal',
-    description: `Hotel Bhopal Inn by Ten on Ten Stays is a ${HOTEL.rooms}-room hotel in Danish Nagar, Bhopal, for business travellers, families and transit guests. Clean, comfortable and good value.`,
-    path: '/about',
-    image: PHOTOS.reception,
-    schema: breadcrumbSchema([['Home', '/'], ['About Us', '/about']]),
-  });
+  useSeo(seoFor('/about'));
 
   return (
     <SiteLayout overlay>
