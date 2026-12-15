@@ -3,7 +3,7 @@ import { Check, Minus } from 'lucide-react';
 import SiteLayout from '@/site/SiteLayout';
 import useSeo, { breadcrumbSchema } from '@/site/useSeo';
 import useApi from '@/site/useApi';
-import { PageHero, Reveal, SectionIntro, Spinner } from '@/site/ui';
+import { PageHero, Reveal, RevealImg, SectionIntro, Spinner } from '@/site/ui';
 import { BookDirect } from '@/site/sections';
 import { PHOTOS, mediaUrl, isWebImage } from '@/site/hotel';
 import { inr } from '@/components/booking/bookingUtils';
@@ -21,13 +21,14 @@ const RoomRow = ({ room, flip }) => {
         <span className="absolute inset-0 grid place-items-center font-display text-[22px] text-ink-soft/60" aria-hidden="true">{room.title}</span>
         {img && (
           <Link to={`/rooms/${room.category}`} className="absolute inset-0 block group">
-            <img
-              src={mediaUrl(img)}
-              alt={`${room.title} at Hotel Bhopal Inn, Bhopal`}
-              loading="lazy"
-              onError={(e) => { e.currentTarget.style.display = 'none'; }}
-              className="img-cover transition-transform duration-[1.2s] group-hover:scale-[1.04]"
-            />
+            <span className="absolute inset-0 transition-transform duration-[1.2s] group-hover:scale-[1.04]">
+              <RevealImg
+                src={mediaUrl(img, 1600)}
+                alt={`${room.title} at Hotel Bhopal Inn, Bhopal`}
+                loading="lazy"
+                onError={(e) => { e.currentTarget.style.display = 'none'; }}
+              />
+            </span>
           </Link>
         )}
       </Reveal>

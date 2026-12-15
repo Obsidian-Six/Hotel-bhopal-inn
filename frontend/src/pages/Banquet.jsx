@@ -1,47 +1,58 @@
 import { useState } from 'react';
 import axios from 'axios';
-import { Briefcase, Heart, Cake, Users, PartyPopper, Mic, Check, Loader2 } from 'lucide-react';
+import { Cake, Heart, Users, Sparkles, UtensilsCrossed, FileText } from 'lucide-react';
 import config from '@/config';
 import SiteLayout from '@/site/SiteLayout';
 import useSeo, { breadcrumbSchema } from '@/site/useSeo';
 import useApi from '@/site/useApi';
 import Lightbox from '@/site/Lightbox';
-import { PageHero, Reveal, SectionIntro } from '@/site/ui';
-import { HOTEL, PHOTOS, mediaUrl, isWebImage, waLink } from '@/site/hotel';
+import { PageHero, Reveal, RevealImg, SectionIntro, WhatsAppIcon } from '@/site/ui';
+import { HOTEL, PHOTOS, CELEBRATIONS, HALL_GUESTS, mediaUrl, isWebImage, eventsWaLink } from '@/site/hotel';
 
-const EVENTS = [
-  { icon: Cake, title: 'Birthdays & anniversaries', note: 'Milestones with family and friends' },
-  { icon: Heart, title: 'Engagements & ceremonies', note: 'Ring ceremonies, roka and intimate rituals' },
-  { icon: Users, title: 'Family functions', note: 'Poojas, kitty parties and get-togethers' },
-  { icon: Briefcase, title: 'Meetings & seminars', note: 'Workshops, trainings and team days' },
-  { icon: PartyPopper, title: 'Social parties', note: 'Theme nights and reunions' },
-  { icon: Mic, title: 'Launches & press meets', note: 'Small brand and media events' },
+// Celebrations: birthday decoration, rooftop party and a hall for small gatherings (up to 80 guests).
+// Every "Plan your event" opens WhatsApp on the events number; the form also saves the enquiry in the CRM.
+
+const IDEAL_FOR = [
+  { icon: Users, title: 'Family big day', note: 'Roka, poojas and family get-togethers' },
+  { icon: Cake, title: 'Birthday party', note: 'Kids’ birthdays and milestone birthdays' },
+  { icon: Heart, title: 'Anniversary party', note: 'Dinners and surprises for the two of you, or the whole family' },
 ];
 
-const blank = {
-  fullName: '', mobileNumber: '', emailAddress: '', eventType: 'Birthday',
-  preferredDate: '', noOfGuests: '', mealRequirement: 'Veg Only', specialRequirements: '',
-};
+const EVENT_TYPES = ['Birthday decoration', 'Rooftop party', 'Hall: birthday party', 'Hall: anniversary party', 'Hall: family function', 'Something else'];
+
+const blank = { fullName: '', mobileNumber: '', eventType: EVENT_TYPES[0], preferredDate: '', noOfGuests: '', specialRequirements: '' };
 
 const EnquiryForm = () => {
   const [form, setForm] = useState(blank);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState(null);
+  const [sent, setSent] = useState(false);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  const submit = async (e) => {
+  const submit = (e) => {
     e.preventDefault();
-    setBusy(true);
-    setMsg(null);
-    try {
-      await axios.post(`${config.API_URL}/api/enquiries`, form);
-      setMsg({ ok: true, text: 'Thank you! We have your enquiry and will call you back shortly.' });
-      setForm(blank);
-    } catch {
-      setMsg({ ok: false, text: 'Sorry, that did not go through. Please try again, or message us on WhatsApp.' });
-    } finally {
-      setBusy(false);
-    }
+    const text = [
+      'Hi Hotel Bhopal Inn, I want to plan an event.',
+      '',
+      `Name: ${form.fullName}`,
+      `Mobile: ${form.mobileNumber}`,
+      `Event: ${form.eventType}`,
+      `Date: ${form.preferredDate}`,
+      `Guests: ${form.noOfGuests}`,
+      form.specialRequirements ? `Details: ${form.specialRequirements}` : '',
+    ].filter(Boolean).join('\n');
+    // Open WhatsApp straight away (browsers block pop-ups opened after a network wait)…
+    window.open(eventsWaLink(text), '_blank', 'noopener');
+    // …and save the enquiry in the CRM so the team can follow up.
+    axios.post(`${config.API_URL}/api/enquiries`, {
+      fullName: form.fullName,
+      mobileNumber: form.mobileNumber,
+      eventType: form.eventType,
+      preferredDate: form.preferredDate,
+      noOfGuests: Number(form.noOfGuests) || 0,
+      mealRequirement: 'Veg Only',
+      specialRequirements: `[Website celebrations form] ${form.specialRequirements}`.trim(),
+    }).catch(() => {});
+    setSent(true);
+    setForm(blank);
   };
 
   const today = new Date().toISOString().slice(0, 10);
@@ -49,101 +60,99 @@ const EnquiryForm = () => {
     <form onSubmit={submit} className="grid gap-5 sm:grid-cols-2">
       <label className="block"><span className="field-label">Your name *</span><input required className="field" name="fullName" autoComplete="name" value={form.fullName} onChange={set('fullName')} /></label>
       <label className="block"><span className="field-label">Mobile number *</span><input required className="field" type="tel" inputMode="tel" name="mobileNumber" autoComplete="tel" value={form.mobileNumber} onChange={set('mobileNumber')} /></label>
-      <label className="block"><span className="field-label">Email *</span><input required className="field" type="email" name="emailAddress" autoComplete="email" value={form.emailAddress} onChange={set('emailAddress')} /></label>
-      <label className="block"><span className="field-label">Type of event *</span>
+      <label className="block sm:col-span-2"><span className="field-label">What are you planning? *</span>
         <select className="field" name="eventType" value={form.eventType} onChange={set('eventType')}>
-          {['Birthday', 'Anniversary', 'Wedding', 'Corporate', 'Social', 'Other'].map((o) => <option key={o}>{o}</option>)}
+          {EVENT_TYPES.map((o) => <option key={o}>{o}</option>)}
         </select>
       </label>
-      <label className="block"><span className="field-label">Preferred date *</span><input required className="field" type="date" min={today} name="preferredDate" value={form.preferredDate} onChange={set('preferredDate')} /></label>
-      <label className="block"><span className="field-label">Number of guests *</span><input required className="field" type="number" min="1" inputMode="numeric" name="noOfGuests" value={form.noOfGuests} onChange={set('noOfGuests')} /></label>
-      <label className="block sm:col-span-2"><span className="field-label">Food</span>
-        <select className="field" name="mealRequirement" value={form.mealRequirement} onChange={set('mealRequirement')}>
-          <option>Veg Only</option>
-          <option>No Catering Needed</option>
-        </select>
+      <label className="block"><span className="field-label">Date *</span><input required className="field" type="date" min={today} name="preferredDate" value={form.preferredDate} onChange={set('preferredDate')} /></label>
+      <label className="block"><span className="field-label">Number of guests *</span><input required className="field" type="number" min="1" max={HALL_GUESTS} inputMode="numeric" name="noOfGuests" value={form.noOfGuests} onChange={set('noOfGuests')} /></label>
+      <label className="block sm:col-span-2"><span className="field-label">Anything else?</span>
+        <textarea className="field" rows={3} name="specialRequirements" value={form.specialRequirements} onChange={set('specialRequirements')} placeholder="Theme, cake, timings, food…" />
       </label>
-      <label className="block sm:col-span-2"><span className="field-label">Anything else we should know?</span>
-        <textarea className="field" rows={4} name="specialRequirements" value={form.specialRequirements} onChange={set('specialRequirements')} placeholder="Décor, cake, music, timings…" />
-      </label>
-      {msg && <p role="status" className={`sm:col-span-2 rounded-xl px-4 py-3 text-[15px] ${msg.ok ? 'bg-sage' : 'bg-red-50 text-red-800'}`}>{msg.text}</p>}
-      <div className="sm:col-span-2 flex flex-wrap items-center gap-4 pt-2">
-        <button type="submit" disabled={busy} className="pill-clay">{busy ? <><Loader2 size={16} className="animate-spin" /> Sending…</> : 'Send enquiry'}</button>
-        <a href={waLink('Hi, I want to ask about booking the banquet hall.')} target="_blank" rel="noopener noreferrer" className="link-line text-[15px]">or ask on WhatsApp</a>
+      {sent && <p role="status" className="sm:col-span-2 rounded-xl bg-linen px-4 py-3 text-[15px]">WhatsApp has opened with your details. Press send there, and our events team will reply shortly.</p>}
+      <div className="sm:col-span-2 pt-2">
+        <button type="submit" className="pill-clay"><WhatsAppIcon className="h-4 w-4" /> Send enquiry on WhatsApp</button>
+        <p className="mt-4 text-[14px] text-ink-soft">Events team: <a className="link-line" href={`tel:+${HOTEL.eventsWhatsapp}`}>{HOTEL.eventsPhoneLabel}</a> (call or WhatsApp)</p>
       </div>
     </form>
   );
 };
 
+const Offering = ({ c, flip, index }) => (
+  <article id={c.key} className="grid items-center gap-10 lg:grid-cols-2 lg:gap-20 scroll-mt-28">
+    <Reveal className={`relative aspect-[4/3] overflow-hidden rounded-[28px] bg-sand ${flip ? 'lg:order-2' : ''}`}>
+      <RevealImg src={c.image} alt={c.alt} loading={index === 0 ? 'eager' : 'lazy'} style={c.position ? { objectPosition: c.position } : undefined} />
+    </Reveal>
+    <Reveal delay={0.1}>
+      <p className="eyebrow mb-4">{c.eyebrow}</p>
+      <h2 className="display-lg">{c.title}</h2>
+      <p className="lead mt-6">{c.text}</p>
+      <p className="mt-6 inline-flex items-center gap-2 rounded-full bg-linen px-4 py-2 text-[15px]"><Sparkles size={15} className="text-clay" /> {c.note}</p>
+      <div className="mt-9 flex flex-wrap gap-3">
+        <a href={eventsWaLink(c.ask)} target="_blank" rel="noopener noreferrer" className="pill-clay"><WhatsAppIcon className="h-4 w-4" /> Plan your event</a>
+        {c.brochure ? (
+          <a href={c.brochure} target="_blank" rel="noopener" className="pill-line"><FileText size={16} /> Download brochure</a>
+        ) : (
+          <a href={eventsWaLink(`Hi, please send me the ${c.eyebrow.toLowerCase()} brochure and prices.`)} target="_blank" rel="noopener noreferrer" className="pill-line"><FileText size={16} /> Get the brochure</a>
+        )}
+      </div>
+    </Reveal>
+  </article>
+);
+
 const Banquet = () => {
-  const { data: hall } = useApi('/api/banquet', null);
   const { data: gallery } = useApi('/api/event-gallery', []);
   const [viewer, setViewer] = useState(null);
 
-  const hero = hall?.heroImages?.find(isWebImage);
   const photos = (Array.isArray(gallery) ? gallery : [])
-    .filter((g) => isWebImage(g.imageUrl) && !/interior|room/i.test(`${g.category} ${g.title}`))
-    .map((g) => ({ src: mediaUrl(g.imageUrl), alt: g.title, caption: g.title }));
-  const stats = [
-    ['Seated guests', hall?.capacityBanquet],
-    ['Theatre style', hall?.capacityTheatre],
-    ['Area', hall?.dimensions ? `${hall.dimensions} sq ft` : null],
-    ['Parking', hall?.parking ? `${hall.parking} cars` : null],
-  ].filter(([, v]) => v);
-  const perks = [
-    hall?.airConditioning !== false && 'Fully air-conditioned hall',
-    'In-house catering',
-    hall?.avEquipment && 'Sound & projector',
-    'Décor on request',
-    'Rooms for your guests',
-    hall?.naturalLight && 'Natural daylight',
-  ].filter(Boolean);
+    .filter((g) => isWebImage(g.imageUrl) && !/interior|room|lavatory|lobby|entrance/i.test(`${g.category} ${g.title}`))
+    .map((g) => ({ src: mediaUrl(g.imageUrl, 1600), thumb: mediaUrl(g.imageUrl, 960), alt: g.title, caption: g.title }));
 
   useSeo({
-    title: 'Banquet Hall in Bhopal for Birthdays, Parties & Meetings | Hotel Bhopal Inn',
-    description: 'Book the air-conditioned banquet hall at Hotel Bhopal Inn, Danish Nagar, Bhopal for birthdays, anniversaries, family functions and corporate meetings, with in-house veg catering.',
+    title: 'Birthday Decoration, Rooftop Party & Small Party Hall in Bhopal | Hotel Bhopal Inn',
+    description: `Birthday room decoration from ₹499, candlelight rooftop parties and a family hall for up to ${HALL_GUESTS} guests at Hotel Bhopal Inn, Danish Nagar, Bhopal. Plan yours on WhatsApp ${HOTEL.eventsPhoneLabel}.`,
     path: '/banquet',
-    image: PHOTOS.banquet,
+    image: '/photos/birthday-decoration.webp',
     schema: [
-      breadcrumbSchema([['Home', '/'], ['Banquet & Events', '/banquet']]),
+      breadcrumbSchema([['Home', '/'], ['Celebrations', '/banquet']]),
       {
-        '@context': 'https://schema.org', '@type': 'EventVenue', name: `${HOTEL.name} Banquet Hall`,
-        containedInPlace: { '@id': `${HOTEL.url}/#hotel` }, telephone: HOTEL.phone,
-        maximumAttendeeCapacity: Number(hall?.capacityTheatre) || undefined,
+        '@context': 'https://schema.org', '@type': 'EventVenue', name: `${HOTEL.name} Family Hall`,
+        containedInPlace: { '@id': `${HOTEL.url}/#hotel` }, telephone: `+${HOTEL.eventsWhatsapp}`,
+        maximumAttendeeCapacity: HALL_GUESTS,
       },
     ],
   });
 
   return (
     <SiteLayout overlay>
-      <PageHero image={hero ? mediaUrl(hero) : PHOTOS.banquet} eyebrow="Celebrate" title="Banquet & Events">
-        {hall?.subHeadline || 'From family celebrations to business meetings, we make every event memorable.'}
+      <PageHero image={PHOTOS.rooftop} eyebrow="Celebrations" title="Small celebrations, done beautifully">
+        Birthday decoration, rooftop parties and a family hall for up to {HALL_GUESTS} guests.
       </PageHero>
 
       <section className="section">
         <div className="wrap">
-          <SectionIntro title="A warm hall for the days that matter">
-            <p>Our banquet hall is made for gatherings of every size. Tell us the occasion and the number of guests, and our team will take care of the seating, food and décor, so you can enjoy the day.</p>
+          <SectionIntro title="Made for the people closest to you">
+            <p>We keep our celebrations small and personal. Tell us the occasion, and our team will set up the décor, the seating and the food, so you can simply enjoy the moment.</p>
           </SectionIntro>
-          {stats.length > 0 && (
-            <Reveal>
-              <dl className="mx-auto mt-16 grid max-w-4xl grid-cols-2 gap-8 border-y border-line py-8 text-center sm:grid-cols-4">
-                {stats.map(([k, v]) => <div key={k}><dt className="text-[13px] text-ink-soft">{k}</dt><dd className="mt-1 font-display text-[28px] sm:text-[34px]">{v}</dd></div>)}
-              </dl>
-            </Reveal>
-          )}
-          <ul className="mx-auto mt-10 flex max-w-4xl flex-wrap justify-center gap-x-8 gap-y-3 text-[15px]">
-            {perks.map((p) => <li key={p} className="flex items-center gap-2"><Check size={16} strokeWidth={1.75} className="text-clay" /> {p}</li>)}
-          </ul>
+          <Reveal className="mt-10 flex flex-wrap justify-center gap-3">
+            {CELEBRATIONS.map((c) => <a key={c.key} href={`#${c.key}`} className="pill-line">{c.eyebrow}</a>)}
+          </Reveal>
         </div>
       </section>
 
-      <section className="section bg-sand" aria-labelledby="events-h">
+      <section className="pb-24 sm:pb-32" aria-label="What we arrange">
+        <div className="wrap space-y-24 sm:space-y-32">
+          {CELEBRATIONS.map((c, i) => <Offering key={c.key} c={c} flip={i % 2 === 1} index={i} />)}
+        </div>
+      </section>
+
+      <section className="section bg-sand" aria-labelledby="ideal-h">
         <div className="wrap">
-          <SectionIntro eyebrow="Events we host" title={<span id="events-h">Perfect for every occasion</span>} />
-          <ul className="mt-16 grid gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-3">
-            {EVENTS.map((ev, i) => (
-              <Reveal as="li" key={ev.title} delay={(i % 3) * 0.06} className="text-center">
+          <SectionIntro eyebrow={`Hall · up to ${HALL_GUESTS} guests`} title={<span id="ideal-h">Ideal for</span>} />
+          <ul className="mt-16 grid gap-x-8 gap-y-14 sm:grid-cols-3">
+            {IDEAL_FOR.map((ev, i) => (
+              <Reveal as="li" key={ev.title} delay={i * 0.08} className="text-center">
                 <ev.icon size={44} strokeWidth={0.9} className="mx-auto" aria-hidden="true" />
                 <h3 className="display-sm mt-5">{ev.title}</h3>
                 <p className="mt-2 text-[16px] text-ink-soft">{ev.note}</p>
@@ -156,15 +165,15 @@ const Banquet = () => {
       <section className="section" aria-labelledby="food-h">
         <div className="wrap grid items-center gap-12 lg:grid-cols-2 lg:gap-20">
           <Reveal className="relative aspect-[4/3] overflow-hidden rounded-[28px] lg:order-2">
-            <img src={PHOTOS.buffet} alt="Buffet counter set up in the banquet hall" loading="lazy" className="img-cover" />
+            <RevealImg src={PHOTOS.buffet} alt="Veg buffet laid out for a celebration at Hotel Bhopal Inn" loading="lazy" />
           </Reveal>
           <div>
-            <SectionIntro align="left" eyebrow="In-house catering" title={<span id="food-h">Food your guests will remember</span>}>
-              <p>{hall?.cateringDescription || 'Our kitchen serves fresh, home-style Indian food with a focus on quality and hygiene.'} Custom menus on request; ask us for per-plate prices.</p>
+            <SectionIntro align="left" eyebrow="In-house catering" title={<span id="food-h">Fresh veg food from our kitchen</span>}>
+              <p>Home-style North Indian food, cooked fresh for your guests. Buffet or served, with custom menus on request. Ask us for per-plate prices.</p>
             </SectionIntro>
-            {(hall?.cuisineTypes?.length > 0 || hall?.mealOptions?.length > 0) && (
-              <Reveal><p className="mt-6 text-[15px] text-ink-soft">{[...(hall.cuisineTypes || []), ...(hall.mealOptions || [])].join(' · ')}</p></Reveal>
-            )}
+            <Reveal className="mt-8 flex items-center gap-3 text-[15px] text-ink-soft">
+              <UtensilsCrossed size={18} className="text-clay" /> Pure veg · Buffet or served · Cake on request
+            </Reveal>
           </div>
         </div>
       </section>
@@ -174,7 +183,7 @@ const Banquet = () => {
           <div className="wrap grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
             {photos.slice(0, 6).map((p, i) => (
               <button key={p.src} type="button" onClick={() => setViewer(i)} className="group relative aspect-[4/3] overflow-hidden rounded-[22px] bg-sand" aria-label={`Open photo: ${p.alt}`}>
-                <img src={p.src} alt={p.alt} loading="lazy" className="img-cover transition-transform duration-700 group-hover:scale-[1.04]" />
+                <img src={p.thumb || p.src} alt={p.alt} loading="lazy" className="img-cover transition-transform duration-700 group-hover:scale-[1.04]" />
               </button>
             ))}
           </div>
@@ -182,11 +191,11 @@ const Banquet = () => {
         </section>
       )}
 
-      <section id="enquire" className="section bg-sage scroll-mt-20" aria-labelledby="enq-h">
+      <section id="enquire" className="section bg-linen scroll-mt-20" aria-labelledby="enq-h">
         <div className="wrap grid gap-12 lg:grid-cols-[1fr_1.4fr] lg:gap-20">
           <SectionIntro align="left" eyebrow="Plan your event" title={<span id="enq-h">Tell us about your day</span>}>
-            <p>Share a few details and we will call you back with availability and a quote.</p>
-            <p className="text-[16px]">Prefer to talk? Call <a className="link-line" href={`tel:${HOTEL.phone}`}>{HOTEL.phoneLabel}</a>.</p>
+            <p>Share a few details and they open in WhatsApp, straight to our events team. We will reply with ideas, availability and prices.</p>
+            <p className="text-[16px]">Prefer to talk? Call <a className="link-line" href={`tel:+${HOTEL.eventsWhatsapp}`}>{HOTEL.eventsPhoneLabel}</a>.</p>
           </SectionIntro>
           <Reveal className="rounded-[28px] bg-ivory p-6 sm:p-10"><EnquiryForm /></Reveal>
         </div>

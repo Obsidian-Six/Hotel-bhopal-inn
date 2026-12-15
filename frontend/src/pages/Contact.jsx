@@ -34,7 +34,7 @@ const ContactForm = () => {
       <label className="block sm:col-span-2"><span className="field-label">Your message *</span>
         <textarea required rows={5} className="field" value={f.message} onChange={set('message')} placeholder="Dates, number of guests, questions…" />
       </label>
-      {sent && <p role="status" className="sm:col-span-2 rounded-xl bg-sage px-4 py-3 text-[15px]">WhatsApp has opened with your message. Press send there and we will reply shortly.</p>}
+      {sent && <p role="status" className="sm:col-span-2 rounded-xl bg-linen px-4 py-3 text-[15px]">WhatsApp has opened with your message. Press send there and we will reply shortly.</p>}
       <div className="sm:col-span-2 flex flex-wrap items-center gap-4 pt-2">
         <button type="submit" className="pill-clay"><WhatsAppIcon className="w-[18px] h-[18px]" /> Send on WhatsApp</button>
         <a href={`mailto:${HOTEL.email}`} className="link-line text-[15px]">or email us</a>
@@ -94,7 +94,7 @@ const Contact = () => {
         </div>
       </section>
 
-      <section className="section bg-sage" aria-labelledby="reach-h">
+      <section className="section bg-linen" aria-labelledby="reach-h">
         <div className="wrap grid gap-12 lg:grid-cols-[1fr_1.15fr] lg:gap-20 items-center">
           <div>
             <SectionIntro align="left" eyebrow="Getting here" title={<span id="reach-h">How to reach us</span>} />

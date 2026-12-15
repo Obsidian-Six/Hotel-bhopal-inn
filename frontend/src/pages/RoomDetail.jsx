@@ -44,7 +44,9 @@ const RoomDetail = () => {
   const [viewer, setViewer] = useState(null);
 
   const ok = room && room._id;
-  const images = ok ? (room.images || []).filter(isWebImage).map((p) => mediaUrl(p)) : [];
+  const paths = ok ? (room.images || []).filter(isWebImage) : [];
+  const images = paths.map((p) => mediaUrl(p, 1600));
+  const thumbs = paths.map((p) => mediaUrl(p, 960));
   const others = (Array.isArray(all) ? all : []).filter((r) => r.isActive !== false && r.category !== category);
 
   useSeo({
@@ -146,7 +148,7 @@ const RoomDetail = () => {
                 className={`group relative overflow-hidden rounded-[22px] bg-sand ${i === 0 && images.length >= 3 ? 'col-span-2 row-span-2 aspect-[4/3] lg:aspect-auto' : 'aspect-[4/3]'}`}
                 aria-label={`Open photo ${i + 1} of ${room.title}`}
               >
-                <img src={src} alt={`${room.title} photo ${i + 1}`} loading="lazy" className="img-cover transition-transform duration-700 group-hover:scale-[1.04]" />
+                <img src={thumbs[i]} alt={`${room.title} photo ${i + 1}`} loading="lazy" className="img-cover transition-transform duration-700 group-hover:scale-[1.04]" />
               </button>
             ))}
           </div>

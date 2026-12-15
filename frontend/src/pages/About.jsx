@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import SiteLayout from '@/site/SiteLayout';
 import useSeo, { breadcrumbSchema } from '@/site/useSeo';
-import { PageHero, Reveal, SectionIntro } from '@/site/ui';
+import { PageHero, Reveal, RevealImg, SectionIntro } from '@/site/ui';
 import { Location } from '@/site/sections';
 import { HOTEL, PHOTOS } from '@/site/hotel';
 
@@ -37,12 +37,12 @@ const About = () => {
             <p>Our {HOTEL.rooms} rooms are designed to give you the best stay in the city for the price, with a team that is always happy to help.</p>
           </SectionIntro>
           <Reveal className="relative aspect-[4/5] overflow-hidden rounded-[28px]">
-            <img src={PHOTOS.roomDouble2} alt="A Double Deluxe Room at Hotel Bhopal Inn" loading="lazy" className="img-cover" />
+            <RevealImg src={PHOTOS.roomDouble2} alt="A Double Deluxe Room at Hotel Bhopal Inn" loading="lazy" />
           </Reveal>
         </div>
       </section>
 
-      <section className="section bg-sage" aria-labelledby="why-h">
+      <section className="section bg-linen" aria-labelledby="why-h">
         <div className="wrap">
           <SectionIntro eyebrow="Why guests choose us" title={<span id="why-h">Small hotel, big care</span>} />
           <ul className="mt-16 grid gap-x-10 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">

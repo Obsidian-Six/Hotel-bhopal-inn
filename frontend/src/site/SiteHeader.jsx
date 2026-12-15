@@ -11,7 +11,7 @@ import { WhatsAppIcon, InstagramIcon } from './ui';
 export const Logo = ({ light, className = '' }) => (
   <picture>
     <source srcSet={light ? '/brand/logo-light.webp' : '/brand/logo.webp'} type="image/webp" />
-    <img src={light ? '/brand/logo-light.png' : '/brand/logo.png'} alt={HOTEL.name} width="600" height="424" className={`w-auto ${className}`} />
+    <img src={light ? '/brand/logo-light.png' : '/brand/logo.png'} alt={HOTEL.name} width="536" height="194" className={`w-auto ${className}`} />
   </picture>
 );
 
@@ -47,11 +47,11 @@ const SiteHeader = ({ overlay = false }) => {
 
   useEffect(() => {
     const html = document.documentElement;
-    if (open) { html.style.overflow = 'hidden'; window.__lenis?.stop(); }
-    else { html.style.overflow = ''; window.__lenis?.start(); }
+    if (open) html.style.overflow = 'hidden';
+    else html.style.overflow = '';
     const esc = (e) => e.key === 'Escape' && setOpenAt(null);
     window.addEventListener('keydown', esc);
-    return () => { html.style.overflow = ''; window.__lenis?.start(); window.removeEventListener('keydown', esc); };
+    return () => { html.style.overflow = ''; window.removeEventListener('keydown', esc); };
   }, [open]);
 
   useEffect(() => {
@@ -96,14 +96,14 @@ const SiteHeader = ({ overlay = false }) => {
           </div>
 
           <Link to="/" aria-label={`${HOTEL.name} home`} className="block">
-            <Logo light={clear} className={`transition-all duration-500 ${scrolled ? 'h-11' : 'h-12 sm:h-[60px]'}`} />
+            <Logo light={clear} className={`transition-all duration-500 ${scrolled ? 'h-9 sm:h-11' : 'h-10 sm:h-[60px]'}`} />
           </Link>
 
           <div className="flex items-center justify-end gap-5">
             <a href={`tel:${HOTEL.phone}`} className="hidden lg:flex items-center gap-2 text-[15px]">
               <Phone size={16} strokeWidth={1.5} /> {HOTEL.phoneLabel}
             </a>
-            <Link to="/booking" className="pill-clay !px-5 !py-3 sm:!px-6 text-[14px] sm:text-[15px]">
+            <Link to="/booking" className="pill-clay !px-4 !py-2.5 sm:!px-6 sm:!py-3 text-[13px] sm:text-[15px] whitespace-nowrap">
               Book Now
             </Link>
           </div>
@@ -117,7 +117,6 @@ const SiteHeader = ({ overlay = false }) => {
             role="dialog"
             aria-modal="true"
             aria-label="Site menu"
-            data-lenis-prevent
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -158,7 +157,7 @@ const SiteHeader = ({ overlay = false }) => {
                 transition={{ delay: 0.25, duration: 0.5 }}
                 className="lg:pt-12 space-y-10 text-[16px]"
               >
-                <div className="rounded-3xl bg-sage p-8">
+                <div className="rounded-3xl bg-linen p-8">
                   <p className="font-display text-[28px] leading-tight">Best rate when you book direct</p>
                   <p className="mt-3 text-ink-soft">No booking fees, instant confirmation, and pay at the hotel on most dates.</p>
                   <Link to="/booking" className="pill-clay mt-6">Book your stay</Link>

@@ -30,7 +30,7 @@ export const hotelSchema = () => ({
   logo: `${HOTEL.url}/brand/logo.png`,
   telephone: HOTEL.phone,
   email: HOTEL.email,
-  description: `${HOTEL.name} by ${HOTEL.brand}: air-conditioned rooms, free Wi-Fi and a banquet hall in Danish Nagar, 10 minutes from Rani Kamlapati Railway Station, Bhopal.`,
+  description: `${HOTEL.name} by ${HOTEL.brand}: air-conditioned rooms, free Wi-Fi, birthday decoration and a family hall in Danish Nagar, 10 minutes from Rani Kamlapati Railway Station, Bhopal.`,
   address: {
     '@type': 'PostalAddress',
     streetAddress: HOTEL.address.street,
@@ -48,7 +48,7 @@ export const hotelSchema = () => ({
   priceRange: '₹₹',
   currenciesAccepted: 'INR',
   paymentAccepted: 'Cash, UPI, Credit Card, Debit Card, Net Banking',
-  amenityFeature: ['Air conditioning', 'Free Wi-Fi', '24-hour hot water', '24-hour front desk', 'Free parking', 'Banquet hall', 'Room service']
+  amenityFeature: ['Air conditioning', 'Free Wi-Fi', '24-hour hot water', '24-hour front desk', 'Free parking', 'Event hall', 'Room service']
     .map((name) => ({ '@type': 'LocationFeatureSpecification', name, value: true })),
   sameAs: [HOTEL.instagram],
 });

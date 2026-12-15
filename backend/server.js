@@ -104,6 +104,7 @@ const guestReviewRoutes = require('./routes/guestReviewRoutes');
 const paytmRoutes = require('./routes/paytmRoutes');
 
 app.use(require('./middleware/demoMode'));
+app.use('/api/img', require('./routes/imageRoutes'));
 app.use('/api/hero-images', heroRoutes);
 app.use('/api/rooms', roomRoutes);
 app.use('/api/banquet', banquetRoutes);

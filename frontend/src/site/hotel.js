@@ -11,6 +11,9 @@ export const HOTEL = {
   phone2: '+919630252729',
   phone2Label: '+91 96302 52729',
   whatsapp: '916267276957',
+  // Separate number for birthday, party and hall enquiries.
+  eventsWhatsapp: '919630252729',
+  eventsPhoneLabel: '+91 96302 52729',
   instagram: 'https://www.instagram.com/hoteltenontenstays/',
   instagramHandle: '@hoteltenontenstays',
   address: {
@@ -31,7 +34,7 @@ export const HOTEL = {
 
 export const MAIN_LINKS = [
   { to: '/rooms', label: 'Rooms' },
-  { to: '/banquet', label: 'Banquet & Events' },
+  { to: '/banquet', label: 'Celebrations' },
   { to: '/menu', label: 'Order Food' },
   { to: '/gallery', label: 'Gallery' },
   { to: '/offers', label: 'Offers' },
@@ -41,6 +44,49 @@ export const MAIN_LINKS = [
 
 export const addressLine = `${HOTEL.address.street}, ${HOTEL.address.city}, ${HOTEL.address.region} ${HOTEL.address.postalCode}`;
 export const waLink = (text) => `https://wa.me/${HOTEL.whatsapp}${text ? `?text=${encodeURIComponent(text)}` : ''}`;
+// Birthday decoration, rooftop party and hall enquiries go to the events number.
+export const eventsWaLink = (text = 'Hi, I want to plan an event at Hotel Bhopal Inn.') =>
+  `https://wa.me/${HOTEL.eventsWhatsapp}?text=${encodeURIComponent(text)}`;
+
+// Celebrations: curated for small gatherings, not large parties.
+// brochure: put a PDF in frontend/public/brochures/ and add its path here to show a download button.
+export const CELEBRATIONS = [
+  {
+    key: 'birthday',
+    eyebrow: 'Birthday decoration',
+    title: 'A room dressed for their birthday',
+    text: 'Balloons, rose petals, candles and a cake table, set up in your room before you walk in. For birthdays, anniversaries and surprise proposals.',
+    note: 'Starting from just ₹499',
+    image: '/photos/birthday-decoration.webp',
+    position: 'center 62%',
+    alt: 'Room decorated with Happy Birthday balloons, rose petals and a cake at Hotel Bhopal Inn',
+    ask: 'Hi, I want to book a birthday decoration at Hotel Bhopal Inn.',
+    brochure: '',
+  },
+  {
+    key: 'rooftop',
+    eyebrow: 'Rooftop party',
+    title: 'Candlelight on the rooftop',
+    text: 'An open-sky rooftop for a private dinner, a small birthday party or an evening with family and friends, with fairy lights, candles and food from our kitchen.',
+    note: 'Ideal for couples and small groups',
+    image: '/photos/rooftop-dinner.webp',
+    alt: 'Candlelit rooftop dinner setup with fairy lights at Hotel Bhopal Inn',
+    ask: 'Hi, I want to plan a rooftop party at Hotel Bhopal Inn.',
+    brochure: '',
+  },
+  {
+    key: 'hall',
+    eyebrow: 'Family hall',
+    title: 'A hall for up to 80 guests',
+    text: 'A private hall for your family’s big day, a birthday party or an anniversary party. Seating, décor and veg catering arranged by our team.',
+    note: 'Hall · up to 80 guests',
+    image: '/photos/banquet.webp',
+    alt: 'Private hall at Hotel Bhopal Inn set up for a family celebration',
+    ask: 'Hi, I want to book the hall at Hotel Bhopal Inn for a family function.',
+    brochure: '',
+  },
+];
+export const HALL_GUESTS = 80;
 
 // Real photos of the hotel, shipped with the site (fallbacks when the admin has not uploaded any).
 export const PHOTOS = {
@@ -72,7 +118,7 @@ export const HIGHLIGHTS = [
   { key: 'wifi', title: 'Free high-speed Wi-Fi' },
   { key: 'water', title: '24-hour hot water' },
   { key: 'desk', title: 'Front desk open 24 hours' },
-  { key: 'events', title: 'Banquet hall & catering' },
+  { key: 'events', title: 'Birthday decoration & family hall' },
 ];
 
 export const FAQS = [
@@ -114,7 +160,7 @@ export const FAQS = [
   },
   {
     q: 'Do you have a banquet hall for events?',
-    a: 'Yes. Our air-conditioned banquet hall hosts birthdays, anniversaries, family functions and corporate meetings, with in-house catering.',
+    a: 'Yes. We have a hall for small gatherings of up to 80 guests, ideal for a family big day, birthday party or anniversary party, with in-house veg catering. We also do birthday room decoration and rooftop parties. WhatsApp +91 96302 52729 to plan yours.',
   },
   {
     q: 'Are pets allowed?',
@@ -127,23 +173,30 @@ export const FAQS = [
 ];
 
 // Media stored by the admin panel lives on the API server.
-export const mediaUrl = (path) => {
+// Full URL for an uploaded file. With a width, photos come resized from /api/img (WebP),
+// because some original uploads are 7000px / 18 MB and would make pages and sliders crawl.
+export const mediaUrl = (path, width) => {
   if (!path) return '';
   if (/^https?:\/\//i.test(path)) return path;
   if (path.startsWith('/') && !path.startsWith('/uploads/')) return path;
   const base = String(config.API_URL || '').replace(/\/+$/, '');
-  return `${base}/${String(path).replace(/^\/+/, '')}`;
+  const clean = `/${String(path).replace(/^\/+/, '')}`;
+  if (width && /\.(jpe?g|png|webp|jfif)$/i.test(clean)) return `${base}/api/img?src=${encodeURIComponent(clean)}&w=${width}`;
+  return `${base}${clean}`;
 };
 
 // Browsers can't show HEIC and some other phone formats.
 export const isWebImage = (path) => /\.(jpe?g|png|webp|avif|gif|jfif)$/i.test(String(path || ''));
 
-// Real 5-star guest reviews copied from the hotel's Google profile (Dec 2026).
+// Real guest reviews copied word for word from the hotel's Google profile (Dec 2026).
+// `date` is approximate (Google shows "4 months ago"); the page turns it back into "x months ago".
 // Shown on the homepage when the live Google reviews API is not configured.
 export const GOOGLE_RATING = { score: 4.8, count: 207, url: 'https://share.google/P2LsnKBirjU8DmZVz' };
 export const GOOGLE_REVIEWS = [
-  { name: 'Ishan A.', rating: 5, source: 'Google', text: 'Best option near RKMP station I found at this price. Took a cab and reached in under 15 minutes. Vishal was at the desk, got me checked in quickly since my train was early morning. No fuss, clean room, safe property. Will recommend to anyone arriving at Rani Kamlapati.' },
-  { name: 'Aditya S. P.', rating: 5, source: 'Google', text: 'Came for our anniversary weekend. Abhishek had arranged a small decoration in the room which honestly blew us away — wasn’t expecting that level of effort from a budget property. Couple-friendly, private, and the staff genuinely went out of their way. Best hotel stay we’ve had in Bhopal so far.' },
-  { name: 'Safal M.', rating: 5, source: 'Google', text: 'Travelled from Chennai and wasn’t sure what to expect in Bhopal. But yaar, this place was a pleasant surprise - clean bathroom, hot water, good WiFi. Roshini at reception was very sweet and helpful. Highly recommend for anyone coming from down South!' },
-  { name: 'Tarun M.', rating: 5, source: 'Google', text: 'The hotel exceeded my expectations. Check-in was smooth, room service was quick, and the entire team was very professional. The food was delicious and the overall ambiance made the stay relaxing.' },
+  { name: 'Ishan Andani', rating: 5, date: '2026-08-14', text: 'Best option near RKMP station I found at this price. Took a cab and reached in under 15 minutes. Vishal was at the desk, got me checked in quickly since my train was early morning. No fuss, clean room, safe property. Will recommend to anyone arriving at Rani Kamlapati.' },
+  { name: 'Aditya Singh Parihar', rating: 5, date: '2026-08-14', text: 'Came for our anniversary weekend. Abhishek had arranged a small decoration in the room which honestly blew us away \u2014 wasn\u2019t expecting that level of effort from a budget property. Couple-friendly, private, and the staff genuinely went out of their way. Best hotel stay we\u2019ve had in Bhopal so far.' },
+  { name: 'Safal Mishra', rating: 5, date: '2026-08-14', text: 'Travelled from Chennai and wasn\u2019t sure what to expect in Bhopal. But yaar, this place was a pleasant surprise - clean bathroom, hot water, good WiFi. Roshini at reception was very sweet and helpful. Reminded me of proper South Indian hospitality honestly. Highly recommend for anyone coming from down South!' },
+  { name: 'Smart Prince', rating: 5, date: '2026-10-14', text: 'Nice and clean rooms very spacious and comfortable. It\u2019s value for money quiet and friendly place with amazing staff' },
+  { name: 'Tarun Maithil', rating: 5, date: '2026-08-14', text: 'The hotel exceeded my expectations. Check-in was smooth, room service was quick, and the entire team was very professional. The food was delicious and the overall ambiance made the stay relaxing.' },
+  { name: 'Rishabh Pandey', rating: 5, date: '2026-05-14', text: 'I really enjoyed my stay here. The hotel offers a clean and comfortable environment with good service quality. What stood out the most was the receptionist\u2019s behavior\u2014very professional, kind, and always willing to assist. Their support made my stay even more pleasant. I would surely recommend this place to others.' },
 ];

@@ -21,7 +21,7 @@ const ItemRow = ({ item, qty, onAdd, onRemove }) => (
   <li className="flex gap-5 border-b border-line py-6">
     {item.picture && (
       <div className="relative h-20 w-20 sm:h-24 sm:w-24 shrink-0 overflow-hidden rounded-2xl bg-sand">
-        <img src={mediaUrl(item.picture)} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} className="img-cover" />
+        <img src={mediaUrl(item.picture, 480)} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} className="img-cover" />
       </div>
     )}
     <div className="min-w-0 flex-1">
@@ -68,8 +68,8 @@ const FoodMenu = () => {
 
   useEffect(() => {
     if (!open) return undefined;
-    window.__lenis?.stop();
-    return () => window.__lenis?.start();
+    document.documentElement.style.overflow = 'hidden';
+    return () => { document.documentElement.style.overflow = ''; };
   }, [open]);
 
   const qtyOf = (i) => cart.find((c) => keyOf(c) === keyOf(i))?.quantity || 0;
@@ -145,7 +145,7 @@ const FoodMenu = () => {
             {specialList.map((s, si) => (
               <div key={s._id || si} className="grid gap-10 lg:grid-cols-[1fr_1.4fr] lg:gap-16">
                 <Reveal className="relative aspect-[4/5] overflow-hidden rounded-[28px] bg-ivory">
-                  {s.image && <img src={mediaUrl(s.image)} alt={s.heading} loading="lazy" className="img-cover" />}
+                  {s.image && <img src={mediaUrl(s.image, 960)} alt={s.heading} loading="lazy" className="img-cover" />}
                 </Reveal>
                 <div>
                   <p className="eyebrow mb-3">Specials</p>
@@ -186,7 +186,6 @@ const FoodMenu = () => {
               role="dialog"
               aria-modal="true"
               aria-label="Your order"
-              data-lenis-prevent
               initial={{ x: '100%' }}
               animate={{ x: 0 }}
               exit={{ x: '100%' }}

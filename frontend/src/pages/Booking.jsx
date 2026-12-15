@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import {
   ArrowLeft, Lock, Star, Check, Loader2, AlertCircle, CalendarDays, Users, Coffee, UtensilsCrossed, BedDouble,
+  BadgePercent, Wallet, Clock3, CalendarX2, AirVent, Wifi, ShowerHead, ConciergeBell, Car, Tv, HeartHandshake,
 } from 'lucide-react';
 import SiteLayout from '@/site/SiteLayout';
 import LoginModal from '@/components/layout/LoginModal';
@@ -11,11 +12,13 @@ import StaySearchBar from '@/components/booking/StaySearchBar';
 import DateStrip from '@/components/booking/DateStrip';
 import RoomResultCard from '@/components/booking/RoomResultCard';
 import {
-  API_BASE, DIRECT_BENEFITS, HOTEL_PHONE, HOTEL_PHONE_LABEL, HOTEL_WHATSAPP, MAX_ADULTS, MAX_CHILDREN,
+  API_BASE, DIRECT_BENEFITS, HOTEL_AMENITIES, HOTEL_PHONE, HOTEL_PHONE_LABEL, HOTEL_WHATSAPP, MAX_ADULTS, MAX_CHILDREN,
   todayYmd, shiftYmd, nightsOf, niceDate, inr, imageUrl, freeCancelUntil, guestsLabel,
 } from '@/components/booking/bookingUtils';
 
 const PLAN_ICONS = { EP: BedDouble, CP: Coffee, MAP: UtensilsCrossed };
+const PERK_ICONS = { discount: BadgePercent, payathotel: Wallet, flexible: Clock3, cancel: CalendarX2 };
+const AMENITY_ICONS = { ac: AirVent, wifi: Wifi, water: ShowerHead, desk: ConciergeBell, food: UtensilsCrossed, parking: Car, tv: Tv, couple: HeartHandshake };
 const isYmd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 const clampInt = (v, lo, hi, dflt) => {
   const n = parseInt(v, 10);
@@ -172,7 +175,7 @@ const Booking = () => {
               <div className="pt-4 pb-6 md:pb-8">
                 <p className="eyebrow mb-3">Official website</p>
                 <h1 className="display-lg">Book your stay</h1>
-                <p className="text-[16px] text-ink-soft mt-3">Live availability · best rate · no booking fees</p>
+                <p className="text-[16px] text-ink-soft mt-3">Live availability · our lowest price · no booking fees</p>
               </div>
               <StaySearchBar
                 stay={stay}
@@ -184,11 +187,18 @@ const Booking = () => {
             </section>
 
             {/* Why book direct */}
-            <section className="container mx-auto px-4 max-w-6xl mt-4">
-              <ul className="flex flex-wrap gap-x-6 gap-y-2 text-[14px] text-ink/85">
-                {DIRECT_BENEFITS.map((b) => (
-                  <li key={b.key} className="flex items-center gap-1.5"><Check size={15} strokeWidth={1.75} className="text-clay" /> {b.title}</li>
-                ))}
+            <section className="container mx-auto px-4 max-w-6xl mt-6" aria-label="Why book on our website">
+              <ul className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                {DIRECT_BENEFITS.map((b) => {
+                  const Icon = PERK_ICONS[b.key] || Check;
+                  return (
+                    <li key={b.key} className="rounded-2xl border border-line bg-white p-4 sm:p-5">
+                      <Icon size={22} strokeWidth={1.5} className="text-clay" aria-hidden="true" />
+                      <p className="mt-3 font-medium text-[15px] sm:text-[16px] leading-snug">{b.title}</p>
+                      <p className="mt-1 text-[13px] sm:text-[14px] leading-relaxed text-ink-soft">{b.text}</p>
+                    </li>
+                  );
+                })}
               </ul>
             </section>
 
@@ -251,6 +261,7 @@ const Booking = () => {
                 </div>
               )}
 
+              <StayIncludes />
               <HotelFacts />
             </section>
           </>
@@ -259,6 +270,23 @@ const Booking = () => {
     </SiteLayout>
   );
 };
+
+const StayIncludes = () => (
+  <div className="mt-12 rounded-[28px] bg-sand px-5 py-8 sm:px-10 sm:py-10">
+    <h2 className="display-sm text-center">Every stay includes</h2>
+    <ul className="mt-7 grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-6">
+      {HOTEL_AMENITIES.map((a) => {
+        const Icon = AMENITY_ICONS[a.key] || Check;
+        return (
+          <li key={a.key} className="flex flex-col items-center text-center gap-2.5">
+            <Icon size={28} strokeWidth={1.25} aria-hidden="true" />
+            <span className="text-[14px] leading-snug">{a.title}</span>
+          </li>
+        );
+      })}
+    </ul>
+  </div>
+);
 
 const HotelFacts = () => (
   <p className="mt-10 text-[14px] text-ink-soft text-center leading-relaxed">

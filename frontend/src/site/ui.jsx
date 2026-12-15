@@ -16,20 +16,61 @@ export const InstagramIcon = ({ className = 'w-5 h-5' }) => (
   </svg>
 );
 
-// Fades content up as it scrolls into view. Calm and short, like the reference.
-export const Reveal = ({ children, delay = 0, className = '', as = 'div' }) => {
+const EASE = [0.22, 1, 0.36, 1];
+
+// Fades content up as it scrolls into view, like the reference. With "reduce motion" switched on
+// in the device settings it still fades in, just without moving.
+export const Reveal = ({ children, delay = 0, className = '', as = 'div', y = 44 }) => {
   const reduce = useReducedMotion();
   const M = motion[as] || motion.div;
-  if (reduce) return React.createElement(as, { className }, children);
   return (
     <M
       className={className}
-      initial={{ opacity: 0, y: 24 }}
+      initial={{ opacity: 0, y: reduce ? 0 : y }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: '0px 0px -10% 0px' }}
-      transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay }}
+      viewport={{ once: true, margin: '0px 0px -12% 0px' }}
+      transition={{ duration: reduce ? 0.6 : 1.1, ease: EASE, delay }}
     >
       {children}
+    </M>
+  );
+};
+
+// A photo that settles into its frame as it scrolls into view (slight zoom-out and fade).
+// The parent should clip (overflow-hidden), as every photo frame on the site does.
+export const RevealImg = ({ className = 'img-cover', delay = 0, ...img }) => {
+  const reduce = useReducedMotion();
+  return (
+    <motion.img
+      {...img}
+      className={className}
+      initial={{ opacity: 0, scale: reduce ? 1 : 1.14 }}
+      whileInView={{ opacity: 1, scale: 1 }}
+      viewport={{ once: true, margin: '0px 0px -8% 0px' }}
+      transition={{ opacity: { duration: 0.9, delay }, scale: { duration: 1.6, ease: EASE, delay } }}
+    />
+  );
+};
+
+// Children that appear one after another (lists, icon rows, card grids).
+export const Stagger = ({ children, className = '', as = 'div', gap = 0.09 }) => {
+  const reduce = useReducedMotion();
+  const M = motion[as] || motion.div;
+  return (
+    <M
+      className={className}
+      initial="hidden"
+      whileInView="show"
+      viewport={{ once: true, margin: '0px 0px -10% 0px' }}
+      variants={{ hidden: {}, show: { transition: { staggerChildren: gap } } }}
+    >
+      {React.Children.map(children, (child) => child && (
+        <motion.div
+          variants={{ hidden: { opacity: 0, y: reduce ? 0 : 32 }, show: { opacity: 1, y: 0, transition: { duration: 0.9, ease: EASE } } }}
+        >
+          {child}
+        </motion.div>
+      ))}
     </M>
   );
 };
