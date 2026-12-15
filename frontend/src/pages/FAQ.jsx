@@ -14,7 +14,7 @@ const FAQ = () => {
         <div className="wrap-narrow">
           <SectionIntro as="h1" eyebrow="Useful information" title="Questions & answers" />
           <Reveal className="mt-14"><Accordion items={FAQS} defaultOpen={0} /></Reveal>
-          <Reveal className="mt-16 rounded-[28px] bg-sage p-8 sm:p-10 text-center">
+          <Reveal className="mt-16 rounded-[28px] bg-linen p-8 sm:p-10 text-center">
             <p className="display-sm">Still have a question?</p>
             <p className="mt-3 text-ink-soft">Our front desk is open 24 hours.</p>
             <div className="mt-7 flex flex-wrap justify-center gap-3">

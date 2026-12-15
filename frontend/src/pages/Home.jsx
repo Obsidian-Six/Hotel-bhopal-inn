@@ -2,16 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import useEmblaCarousel from 'embla-carousel-react';
 import {
-  TrainFront, AirVent, Wifi, ShowerHead, ConciergeBell, PartyPopper, ArrowLeft, ArrowRight, Star,
+  TrainFront, AirVent, Wifi, ShowerHead, ConciergeBell, PartyPopper, ArrowLeft, ArrowRight,
 } from 'lucide-react';
 import useApi from '@/site/useApi';
 import SiteLayout from '@/site/SiteLayout';
 import HeroVideo from '@/site/HeroVideo';
 import useSeo from '@/site/useSeo';
 import { seoFor } from '@/site/seoPages';
-import { Reveal, SectionIntro, Accordion, InstagramIcon } from '@/site/ui';
-import { HOTEL, PHOTOS, HIGHLIGHTS, FAQS, GOOGLE_RATING, GOOGLE_REVIEWS, mediaUrl, isWebImage } from '@/site/hotel';
+import { Reveal, RevealImg, SectionIntro, Accordion, InstagramIcon, WhatsAppIcon } from '@/site/ui';
+import { HOTEL, PHOTOS, HIGHLIGHTS, FAQS, CELEBRATIONS, HALL_GUESTS, eventsWaLink, GOOGLE_RATING, GOOGLE_REVIEWS, mediaUrl, isWebImage } from '@/site/hotel';
 import { BookDirect, RoomCard, OfferCard, Location } from '@/site/sections';
+import GoogleReviews from '@/site/GoogleReviews';
 
 const ICONS = { station: TrainFront, ac: AirVent, wifi: Wifi, water: ShowerHead, desk: ConciergeBell, events: PartyPopper };
 
@@ -55,8 +56,8 @@ const PILLARS = [
     image: PHOTOS.roomSuper, primary: { to: '/booking', label: 'Book your stay' }, secondary: { to: '/rooms', label: 'Discover our rooms' },
   },
   {
-    title: 'Celebrate', line: 'Big days, beautifully hosted', text: 'Birthdays, anniversaries, family functions and meetings in our banquet hall.',
-    image: PHOTOS.banquet, primary: { to: '/banquet#enquire', label: 'Plan your event' }, secondary: { to: '/banquet', label: 'See the hall' },
+    title: 'Celebrate', line: 'Small celebrations, done beautifully', text: 'Birthday decoration, candlelight rooftop parties and a family hall for up to 80 guests.',
+    image: PHOTOS.rooftop, primary: { to: '/banquet#enquire', label: 'Plan your event' }, secondary: { to: '/banquet', label: 'See celebrations' },
   },
   {
     title: 'Dine', line: 'Home-style food, made fresh', text: 'Our kitchen cooks for your room, your table and your guests.',
@@ -162,65 +163,33 @@ const Reels = ({ reels }) => {
 };
 
 /* ---------- 6. Banquet ---------- */
-const Banquet = ({ hall }) => {
-  const seats = hall?.capacityBanquet;
-  return (
-    <section className="section" aria-labelledby="events-h">
-      <div className="wrap grid items-center gap-12 lg:grid-cols-2 lg:gap-20">
-        <Reveal className="relative aspect-[4/5] sm:aspect-[5/4] lg:aspect-[4/5] overflow-hidden rounded-[28px]">
-          <img src={PHOTOS.banquet} alt="Banquet hall set for an anniversary dinner at Hotel Bhopal Inn" loading="lazy" className="img-cover" />
-        </Reveal>
-        <div>
-          <SectionIntro align="left" eyebrow="Celebrate" title={<span id="events-h">A hall for your family’s big days</span>}>
-            <p>Birthdays, anniversaries, kitty parties, engagement ceremonies and office meetings. Our air-conditioned banquet hall comes with in-house catering, décor on request, and a team that looks after every detail.</p>
-          </SectionIntro>
-          <Reveal delay={0.1}>
-            <dl className="mt-10 grid grid-cols-3 gap-6 border-y border-line py-7">
-              {seats && <div><dt className="text-[13px] text-ink-soft">Seated guests</dt><dd className="font-display text-[22px] sm:text-[30px]">{seats}</dd></div>}
-              <div><dt className="text-[13px] text-ink-soft">Catering</dt><dd className="font-display text-[22px] sm:text-[30px]">In-house</dd></div>
-              <div><dt className="text-[13px] text-ink-soft">Hall</dt><dd className="font-display text-[22px] sm:text-[30px]">Fully AC</dd></div>
-            </dl>
-            <div className="mt-10 flex flex-wrap gap-3">
-              <Link to="/banquet#enquire" className="pill-clay">Plan your event</Link>
-              <Link to="/banquet" className="pill-line">See the hall</Link>
-            </div>
+const Celebrate = () => (
+  <section className="section" aria-labelledby="events-h">
+    <div className="wrap">
+      <SectionIntro eyebrow="Celebrations" title={<span id="events-h">Make their day special</span>}>
+        <p>Curated for small gatherings: a decorated room for a birthday, a candlelit rooftop, or a family hall for up to {HALL_GUESTS} guests.</p>
+      </SectionIntro>
+      <div className="mt-16 grid gap-10 md:grid-cols-3 md:gap-6 lg:gap-10">
+        {CELEBRATIONS.map((c, i) => (
+          <Reveal key={c.key} delay={i * 0.1} as="article" className="group flex flex-col">
+            <Link to={`/banquet#${c.key}`} className="relative block aspect-[4/5] overflow-hidden rounded-[28px] bg-sand">
+              <span className="absolute inset-0 transition-transform duration-[1.2s] ease-out group-hover:scale-[1.04]">
+                <RevealImg src={c.image} alt={c.alt} loading="lazy" delay={i * 0.1} />
+              </span>
+            </Link>
+            <p className="eyebrow mt-7">{c.eyebrow}</p>
+            <h3 className="display-sm mt-3"><Link to={`/banquet#${c.key}`}>{c.title}</Link></h3>
+            <p className="mt-3 text-[16px] leading-relaxed text-ink/85">{c.note}</p>
           </Reveal>
-        </div>
+        ))}
       </div>
-    </section>
-  );
-};
-
-/* ---------- 7. Guest reviews: live Google reviews if the API is set up, else saved real ones ---------- */
-const Reviews = ({ reviews: live }) => {
-  const reviews = Array.isArray(live) && live.length ? live : GOOGLE_REVIEWS;
-  return (
-    <section className="section bg-sage-deep" aria-labelledby="reviews-h">
-      <div className="wrap-narrow">
-        <SectionIntro title={<span id="reviews-h">What our guests say</span>} />
-        <p className="mt-5 text-center text-[15px] text-ink-soft">
-          <span className="font-medium text-ink">{GOOGLE_RATING.score} out of 5</span> from {GOOGLE_RATING.count} Google reviews
-        </p>
-        <div className="mt-14 space-y-14">
-          {reviews.slice(0, 4).map((r) => (
-            <Reveal key={r.id || r.name} as="figure">
-              <blockquote className="text-[19px] sm:text-[21px] leading-[1.7]">{r.text}</blockquote>
-              <figcaption className="mt-5 text-[15px] font-medium">
-                {r.name}{r.source ? ` | ${r.source}` : ''}{r.time ? ` | ${r.time}` : ''}
-                <span className="mt-2 flex gap-1 text-clay" aria-label={`${r.rating || 5} out of 5 stars`}>
-                  {Array.from({ length: Math.round(r.rating || 5) }).map((_, i) => <Star key={i} size={16} fill="currentColor" strokeWidth={0} />)}
-                </span>
-              </figcaption>
-            </Reveal>
-          ))}
-        </div>
-        <div className="mt-14 text-center">
-          <a href={GOOGLE_RATING.url} target="_blank" rel="noopener noreferrer" className="pill pill-ink">Read all reviews on Google</a>
-        </div>
-      </div>
-    </section>
-  );
-};
+      <Reveal className="mt-14 flex flex-wrap justify-center gap-3">
+        <a href={eventsWaLink()} target="_blank" rel="noopener noreferrer" className="pill-clay"><WhatsAppIcon className="h-4 w-4" /> Plan your event</a>
+        <Link to="/banquet" className="pill-line">See celebrations</Link>
+      </Reveal>
+    </div>
+  </section>
+);
 
 const Offers = ({ offers }) => {
   if (!Array.isArray(offers) || !offers.length) return null;
@@ -268,7 +237,7 @@ const Instagram = ({ posts }) => {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:[grid-template-columns:repeat(var(--n),minmax(0,1fr))]" style={{ '--n': list.length }}>
           {list.map((p) => (
             <a key={p._id} href={HOTEL.instagram} target="_blank" rel="noopener noreferrer" className="group relative block aspect-square overflow-hidden rounded-2xl bg-sand">
-              <img src={mediaUrl(p.image)} alt={p.caption || 'Hotel Bhopal Inn on Instagram'} loading="lazy" className="img-cover transition-transform duration-700 group-hover:scale-105" />
+              <img src={mediaUrl(p.image, 480)} alt={p.caption || 'Hotel Bhopal Inn on Instagram'} loading="lazy" className="img-cover transition-transform duration-700 group-hover:scale-105" />
             </a>
           ))}
         </div>
@@ -280,7 +249,6 @@ const Instagram = ({ posts }) => {
 const Home = () => {
   const rooms = useApi('/api/rooms', []).data;
   const reels = useApi('/api/reels', []).data;
-  const hall = useApi('/api/banquet', null).data;
   const reviews = useApi('/api/reviews', []).data;
   const offers = useApi('/api/offers/active', []).data;
   const posts = useApi('/api/posts', []).data;
@@ -303,9 +271,9 @@ const Home = () => {
       <BookDirect />
       <Rooms rooms={activeRooms} />
       <Pillars />
-      <Banquet hall={hall} />
+      <Celebrate />
       <Reels reels={Array.isArray(reels) ? reels.filter((r) => r.active !== false) : []} />
-      <Reviews reviews={reviews} />
+      <GoogleReviews live={reviews} />
       <Offers offers={offers} />
       <Location />
       <Faq />

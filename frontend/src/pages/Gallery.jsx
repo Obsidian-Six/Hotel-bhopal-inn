@@ -26,7 +26,7 @@ const Gallery = () => {
   const all = useMemo(() => {
     const list = (Array.isArray(data) ? data : [])
       .filter((g) => isWebImage(g.imageUrl))
-      .map((g) => ({ src: mediaUrl(g.imageUrl), alt: g.title || 'Hotel Bhopal Inn', caption: g.title, category: g.category || 'Hotel' }));
+      .map((g) => ({ src: mediaUrl(g.imageUrl, 1600), thumb: mediaUrl(g.imageUrl, 960), alt: g.title || 'Hotel Bhopal Inn', caption: g.title, category: g.category || 'Hotel' }));
     return list.length ? list : (loading ? [] : FALLBACK.map((f) => ({ ...f, caption: f.alt })));
   }, [data, loading]);
   const cats = ['All', ...new Set(all.map((p) => p.category))];
@@ -66,7 +66,7 @@ const Gallery = () => {
               {shown.map((p, i) => (
                 <Reveal key={p.src} className="mb-4 break-inside-avoid">
                   <button type="button" onClick={() => setViewer(i)} className="group block w-full overflow-hidden rounded-[22px] bg-sand text-left" aria-label={`Open photo: ${p.alt}`}>
-                    <img src={p.src} alt={p.alt} loading="lazy" className="w-full h-auto transition-transform duration-700 group-hover:scale-[1.03]" />
+                    <img src={p.thumb || p.src} alt={p.alt} loading="lazy" className="w-full h-auto transition-transform duration-700 group-hover:scale-[1.03]" />
                   </button>
                   {p.caption && <p className="mt-3 text-[15px] text-ink-soft">{p.caption}</p>}
                 </Reveal>
@@ -77,7 +77,7 @@ const Gallery = () => {
         </div>
       </section>
 
-      <section className="section-sm bg-sage text-center">
+      <section className="section-sm bg-linen text-center">
         <div className="wrap">
           <h2 className="display-md">Like what you see?</h2>
           <div className="mt-8 flex flex-wrap justify-center gap-3">

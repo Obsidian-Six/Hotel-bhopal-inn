@@ -17,7 +17,8 @@ export default {
         // Public website palette (calm, lake-side Bhopal)
         ivory: '#FFFDF9',
         sand: '#F6F0E7',
-        sage: { DEFAULT: '#DCE5E0', deep: '#C5D4CC' },
+        linen: { DEFAULT: '#F2EADD', deep: '#E9DDCA' },
+        gold: '#B08A4F',
         ink: { DEFAULT: '#1B232B', soft: '#56626D' },
         clay: { DEFAULT: '#A5532F', dark: '#8A4224' },
         line: '#E6DFD4',

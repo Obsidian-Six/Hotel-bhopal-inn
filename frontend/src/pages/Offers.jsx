@@ -29,7 +29,7 @@ const Offers = () => {
                 <Reveal as="article" key={o._id} className="flex flex-col">
                   {o.imageUrl && (
                     <div className="relative aspect-square overflow-hidden rounded-[28px] bg-sand">
-                      <img src={mediaUrl(o.imageUrl)} alt={o.title} loading="lazy" className="img-cover" />
+                      <img src={mediaUrl(o.imageUrl, 960)} alt={o.title} loading="lazy" className="img-cover" />
                     </div>
                   )}
                   <h2 className="display-sm mt-6">{o.title}</h2>

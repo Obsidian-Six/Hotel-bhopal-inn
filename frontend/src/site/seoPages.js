@@ -104,8 +104,8 @@ export const PAGES = [
   },
   {
     path: '/banquet',
-    title: 'Party Hall in Bhopal for Birthdays & Family Events | Bhopal Inn',
-    description: `Small party hall in Danish Nagar, Bhopal for up to ${HALL.maxGuests} guests: birthday parties and decoration, anniversaries, family events. WhatsApp ${HOTEL.phone2Label} to book.`,
+    title: 'Birthday Decoration, Rooftop Party & Small Party Hall in Bhopal | Hotel Bhopal Inn',
+    description: `Birthday room decoration from ₹499, candlelight rooftop parties and a family hall for up to ${HALL.maxGuests} guests at Hotel Bhopal Inn, Danish Nagar, Bhopal. Plan yours on WhatsApp ${HOTEL.phone2Label}.`,
     image: PHOTOS.banquet,
     h1: 'Banquet hall and birthday parties at Hotel Bhopal Inn',
     intro: `A hall for up to ${HALL.maxGuests} guests, made for small gatherings: birthday parties, birthday decoration, anniversaries and family days. Food from our own kitchen. For event bookings, WhatsApp or call ${HOTEL.phone2Label}.`,

@@ -7,13 +7,25 @@ export const HOTEL_PHONE = '+916267276957';
 export const HOTEL_PHONE_LABEL = '+91 62672 76957';
 export const HOTEL_WHATSAPP = '916267276957';
 
-// Reasons to book on the website instead of an OTA. Edit freely.
+// Reasons to book on the website instead of an OTA (owner's wording first). Edit freely.
 export const DIRECT_BENEFITS = [
-  { key: 'fees', title: 'No booking fees' },
-  { key: 'instant', title: 'Instant confirmation' },
-  { key: 'cancel', title: 'Free cancellation 6+ days before' },
-  { key: 'payathotel', title: 'Pay at hotel on most dates' },
-]
+  { key: 'discount', title: 'Book Direct, Get Discount', text: 'Our lowest price is always here, with no booking fees.' },
+  { key: 'payathotel', title: 'Pay at Hotel', text: 'Reserve now and pay when you arrive, on most dates.' },
+  { key: 'flexible', title: 'Flexible check-in / check-out', text: 'Early check-in or late check-out on direct bookings, when rooms allow.' },
+  { key: 'cancel', title: 'Free cancellation', text: 'Cancel for free up to 6 days before check-in.' },
+];
+
+// What every room and stay includes. Shown on the booking page.
+export const HOTEL_AMENITIES = [
+  { key: 'ac', title: 'Air-conditioned rooms' },
+  { key: 'wifi', title: 'Free high-speed Wi-Fi' },
+  { key: 'water', title: 'Hot water 24 hours' },
+  { key: 'desk', title: 'Front desk 24 hours' },
+  { key: 'food', title: 'In-room dining' },
+  { key: 'parking', title: 'Free parking' },
+  { key: 'tv', title: 'TV in every room' },
+  { key: 'couple', title: 'Couple-friendly' },
+];
 
 export const MAX_ADULTS = 3;
 export const MAX_CHILDREN = 2;
@@ -26,9 +38,11 @@ export const niceDate = (s, f = 'EEE, d MMM') => (s ? format(parseISO(s), f) : '
 
 export const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString('en-IN')}`;
 
-export const imageUrl = (path) => {
-  if (!path) return 'https://images.unsplash.com/photo-1611892440504-42a792e24d32?q=80&w=1600&auto=format&fit=crop';
+// Room photos come resized from /api/img so the booking page and its photo slider stay fast.
+export const imageUrl = (path, width = 960) => {
+  if (!path) return '/photos/room-double.webp';
   if (/^https?:\/\//.test(path)) return path;
+  if (/^\/uploads\/.+\.(jpe?g|png|webp|jfif)$/i.test(path)) return `${API_BASE}/api/img?src=${encodeURIComponent(path)}&w=${width}`;
   return `${API_BASE}${path}`;
 };
 

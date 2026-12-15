@@ -106,6 +106,7 @@ const roomServiceRoutes = require('./routes/roomServiceRoutes');
 const pricingRoutes = require('./routes/pricingRoutes');
 
 app.use(require('./middleware/demoMode'));
+app.use('/api/img', require('./routes/imageRoutes'));
 app.use('/api/hero-images', heroRoutes);
 app.use('/api/rooms', roomRoutes);
 app.use('/api/banquet', banquetRoutes);

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Check, ArrowUpRight } from 'lucide-react';
-import { Reveal, SectionIntro } from './ui';
+import { Reveal, RevealImg, SectionIntro } from './ui';
 import { HOTEL, NEARBY, mediaUrl, isWebImage } from './hotel';
 import { roomPath } from './seoPages';
 import StaySearchBar from '@/components/booking/StaySearchBar';
@@ -17,14 +17,14 @@ export const BookDirect = ({ title = 'Best rate when you book direct', eyebrow =
   const [guests, setGuests] = useState({ adults: 2, children: 0, infants: 0 });
   const go = (s = stay) => navigate('/booking', { state: { ...s, ...guests, ...(roomId ? { roomId } : {}) } });
   return (
-    <section className="bg-sage section-sm" aria-labelledby="book-direct">
+    <section className="bg-ink text-ivory section-sm" aria-labelledby="book-direct">
       <div className="wrap text-center">
         <Reveal>
-          <p className="eyebrow mb-4">{eyebrow}</p>
+          <p className="eyebrow mb-4 !text-gold">{eyebrow}</p>
           <h2 id="book-direct" className="display-lg">{title}</h2>
-          <ul className="mt-7 flex flex-wrap justify-center gap-x-8 gap-y-3 text-[15px]">
+          <ul className="mt-7 flex flex-wrap justify-center gap-x-8 gap-y-3 text-[15px] text-ivory/90">
             {DIRECT_BENEFITS.map((b) => (
-              <li key={b.key} className="flex items-center gap-2"><Check size={16} strokeWidth={1.75} className="text-clay" /> {b.title}</li>
+              <li key={b.key} className="flex items-center gap-2"><Check size={16} strokeWidth={1.75} className="text-gold" /> {b.title}</li>
             ))}
           </ul>
         </Reveal>
@@ -44,13 +44,14 @@ export const RoomCard = ({ room, priority }) => {
       <Link to={roomPath(room.category)} className="relative block aspect-[4/3] overflow-hidden rounded-[28px] bg-sand">
         <span className="absolute inset-0 grid place-items-center font-display text-[22px] text-ink-soft/60" aria-hidden="true">{room.title}</span>
         {img && (
-          <img
-            src={mediaUrl(img)}
-            alt={`${room.title} at Hotel Bhopal Inn`}
-            loading={priority ? 'eager' : 'lazy'}
-            onError={(e) => { e.currentTarget.style.display = 'none'; }}
-            className="img-cover transition-transform duration-[1.2s] ease-out group-hover:scale-[1.04]"
-          />
+          <span className="absolute inset-0 transition-transform duration-[1.2s] ease-out group-hover:scale-[1.04]">
+            <RevealImg
+              src={mediaUrl(img, 960)}
+              alt={`${room.title} at Hotel Bhopal Inn`}
+              loading={priority ? 'eager' : 'lazy'}
+              onError={(e) => { e.currentTarget.style.display = 'none'; }}
+            />
+          </span>
         )}
       </Link>
       <div className="pt-7 flex flex-col flex-1">
@@ -76,7 +77,7 @@ export const OfferCard = ({ offer }) => (
   <Reveal as="article" className="flex flex-col">
     {offer.imageUrl && (
       <div className="relative aspect-square overflow-hidden rounded-[28px] bg-sand">
-        <img src={mediaUrl(offer.imageUrl)} alt={offer.title} loading="lazy" className="img-cover" />
+        <img src={mediaUrl(offer.imageUrl, 960)} alt={offer.title} loading="lazy" className="img-cover" />
       </div>
     )}
     <h3 className="display-sm mt-6">{offer.title}</h3>

@@ -39,22 +39,23 @@ router.post('/', async (req, res) => {
         });
 
         const savedEnquiry = await newEnquiry.save();
+        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
         // Email to Admin
         const adminMailOptions = {
             from: process.env.EMAIL_USER,
             to: process.env.ADMIN_EMAIL,
-            subject: `New Banquet Enquiry from ${fullName}`,
+            subject: `New Event Enquiry from ${fullName}`,
             html: `
-                <h3>New Banquet Hall Enquiry</h3>
-                <p><strong>Name:</strong> ${fullName}</p>
-                <p><strong>Mobile:</strong> ${mobileNumber}</p>
-                <p><strong>Email:</strong> ${emailAddress}</p>
-                <p><strong>Event Type:</strong> ${eventType}</p>
+                <h3>New Event Enquiry</h3>
+                <p><strong>Name:</strong> ${esc(fullName)}</p>
+                <p><strong>Mobile:</strong> ${esc(mobileNumber)}</p>
+                <p><strong>Email:</strong> ${esc(emailAddress || 'Not given')}</p>
+                <p><strong>Event Type:</strong> ${esc(eventType)}</p>
                 <p><strong>Date:</strong> ${new Date(preferredDate).toLocaleDateString()}</p>
-                <p><strong>Guests:</strong> ${noOfGuests}</p>
-                <p><strong>Meal Requirement:</strong> ${mealRequirement}</p>
-                <p><strong>Special Requirements:</strong> ${specialRequirements || 'None'}</p>
+                <p><strong>Guests:</strong> ${esc(noOfGuests)}</p>
+                <p><strong>Meal Requirement:</strong> ${esc(mealRequirement)}</p>
+                <p><strong>Special Requirements:</strong> ${esc(specialRequirements || 'None')}</p>
             `
         };
 
@@ -64,8 +65,8 @@ router.post('/', async (req, res) => {
             to: emailAddress,
             subject: 'Thank you for your Enquiry - Hotel Bhopal Inn',
             html: `
-                <h3>Hello ${fullName},</h3>
-                <p>Thank you for reaching out to us regarding your upcoming event. We have received your enquiry for a ${eventType} on ${new Date(preferredDate).toLocaleDateString()}.</p>
+                <h3>Hello ${esc(fullName)},</h3>
+                <p>Thank you for reaching out to us regarding your upcoming event. We have received your enquiry for a ${esc(eventType)} on ${new Date(preferredDate).toLocaleDateString()}.</p>
                 <p>Our team will review the details and get back to you shortly with a customized proposal.</p>
                 <br/>
                 <p>Best Regards,</p>
@@ -76,7 +77,7 @@ router.post('/', async (req, res) => {
         // Send email
         try {
             await transporter.sendMail(adminMailOptions);
-            await transporter.sendMail(userMailOptions);
+            if (emailAddress) await transporter.sendMail(userMailOptions);
             console.log('Enquiry notification emails sent successfully.');
         } catch (emailErr) {
             console.error('Email sending failed:', emailErr);
