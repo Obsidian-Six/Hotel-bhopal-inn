@@ -23,8 +23,8 @@ $UP = $DATA . '/uploads';
 if (!is_dir($UP) && !@mkdir($UP, 0775, true)) fail('Cannot create data folder. Check folder permissions.', 500);
 if (!file_exists($DATA . '/.htaccess')) @file_put_contents($DATA . '/.htaccess', "<IfModule mod_authz_core.c>\n  Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n  Deny from all\n</IfModule>\n");
 
-const TEAM_CATS = ['frontdesk', 'supervisor', 'housekeeping', 'kitchen'];
-const TEAM_KINDS = ['rooms', 'round', 'desk', 'food_bill', 'food_close'];
+const TEAM_CATS = ['fd_am', 'fd_pm', 'supervisor', 'housekeeping', 'kitchen'];
+const TEAM_KINDS = ['rooms', 'round', 'desk', 'sheet', 'food_bill', 'food_close'];
 const ISSUE_TYPES = ['Maintenance', 'Water', 'Hot water', 'Electricity', 'AC / TV', 'Room cleaning', 'Washroom', 'Guest complaint', 'Other'];
 const ROLES = ['admin', 'manager', 'supervisor', 'receptionist', 'housekeeping', 'kitchen'];
 
@@ -105,7 +105,7 @@ function row_out(array $r): array {
 }
 function team_schedule(): array {
     global $cfg;
-    $def = ['frontdesk' => ['09:00', '14:00', '21:00'], 'supervisor' => ['11:00', '16:00', '20:00'],
+    $def = ['fd_am' => ['10:00', '13:00'], 'fd_pm' => ['15:00', '19:00'], 'supervisor' => ['11:00', '16:00', '20:00'],
             'housekeeping' => ['10:00', '13:00', '17:00'], 'kitchen' => ['22:30']];
     $c = is_array($cfg['team_schedule'] ?? null) ? $cfg['team_schedule'] : [];
     $out = [];
@@ -179,6 +179,12 @@ case 'config':
         'team_schedule' => team_schedule(),
         'team_grace_min' => (int)($cfg['team_grace_min'] ?? 45),
         'issue_types' => ISSUE_TYPES,
+        // When each person's daily paper (photo + numbers) is due. Change in config.php: 'team_sheet_due'.
+        'team_sheet_due' => array_merge(['fd_am' => '17:30', 'fd_pm' => '22:00', 'supervisor' => '20:30', 'housekeeping' => '18:00'],
+            is_array($cfg['team_sheet_due'] ?? null) ? $cfg['team_sheet_due'] : []),
+        // Names shown as quick picks on the staff link (staff can still type any name). Change in config.php: 'team_people'.
+        'team_people' => is_array($cfg['team_people'] ?? null) ? $cfg['team_people']
+            : ['fd_am' => ['Alfiya'], 'fd_pm' => ['Vishal'], 'supervisor' => ['Sanjit'], 'housekeeping' => [], 'kitchen' => []],
     ]]);
 
 case 'me':
@@ -641,6 +647,7 @@ case 'team_add':
     if (strlen($data) > 100000) fail('Form is too large');
     $photos = save_photos((array)($b['photos'] ?? []), $date, 'team', 6);
     if (in_array($kind, ['rooms', 'round'], true) && !$photos) fail('Please add at least one photo');
+    if (in_array($kind, ['sheet', 'food_close'], true) && !$photos) fail('Please add the photo of your filled paper');
     db()->prepare('INSERT INTO team_updates(client_id, category, kind, date, by_name, data, photos, created_at, received_at) VALUES(?,?,?,?,?,?,?,?,?)')
         ->execute([$cid, $cat, $kind, $date, $by, $data, json_encode($photos), $created, date('c')]);
     out(['ok' => true, 'id' => (int)db()->lastInsertId()]);

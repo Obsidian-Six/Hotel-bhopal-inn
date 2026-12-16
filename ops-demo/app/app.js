@@ -662,6 +662,12 @@ function fieldInner(f) {
     case 'room1': {
       return `<div class="field${err}">${lbl}<div class="rooms">${S.cfg.rooms.map(r => `<button type="button" class="room${v === r ? ' st-occupied' : ''}" data-act="room1" data-k="${f.k}" data-room="${esc(r)}"><span class="rn">${esc(r)}</span></button>`).join('')}</div></div>`;
     }
+    case 'roomcheck': {
+      const rv = S.form.data[f.k] || {};
+      const left = S.cfg.rooms.filter(r => !rv[r]).length;
+      return `<div class="field${err}">${lbl}<div class="rooms">${S.cfg.rooms.map(r => `<button type="button" class="room${rv[r] === 'ok' ? ' st-clean' : rv[r] === 'issue' ? ' st-dirty' : ''}" data-act="rc" data-k="${f.k}" data-room="${esc(r)}"><span class="rn">${esc(r)}</span><span class="rs">${rv[r] === 'ok' ? 'OK' : rv[r] === 'issue' ? 'Issue' : '—'}</span></button>`).join('')}</div>
+        <div class="row-gap"><span class="muted sm">${left ? left + ' room' + (left > 1 ? 's' : '') + ' not checked yet' : '✓ All rooms checked'}</span> <button type="button" class="link-btn" data-act="rcall" data-k="${f.k}">Mark the rest OK</button></div></div>`;
+    }
     case 'billcheck': return `<div class="field cashcheck" id="billcheck">${billCheckHtml()}</div>`;
     case 'items': {
       const items = S.form.data.items || [];
@@ -713,6 +719,7 @@ function validate() {
   const def = S.form.def || FORMS[S.me.role];
   for (const f of def.fields) {
     if (f.opt || f.t === 'cashcheck' || f.t === 'billcheck' || !fieldVisible(f)) continue;
+    if (f.t === 'roomcheck') { if (S.cfg.rooms.some(r => !(d[f.k] || {})[r])) errs.push(f.k); continue; }
     if (f.t === 'items') { if (!(d.items || []).some(i => String(i.n || '').trim() && num(i.q) > 0)) errs.push(f.k); continue; }
     if (f.t === 'rooms') { if (!Object.values(d.rooms || {}).some(Boolean)) errs.push(f.k); }
     else if (f.t === 'stock') { const v = d.stock || {}; if (S.cfg.stock_items.some(it => STOCK_COLS.some(([c]) => num((v[it.k] || {})[c]) == null))) errs.push(f.k); }
@@ -1095,12 +1102,13 @@ function renderComplaintForm() {
 
 // ================= team updates (one shared staff link, by category) =================
 const CAT = {
-  frontdesk:    { l: 'Front desk',     icon: '🛎️', main: 'desk',       mainL: 'Front desk update' },
-  supervisor:   { l: 'Supervisor',     icon: '📋', main: 'round',      mainL: 'Supervisor round' },
-  housekeeping: { l: 'Housekeeping',   icon: '🧹', main: 'rooms',      mainL: 'Room status update' },
+  fd_am:        { l: 'Front desk · Morning', icon: '🛎️', main: 'desk', mainL: 'Front desk update', shift: '8 AM – 5:30 PM', sheetL: 'Morning front desk daily paper' },
+  fd_pm:        { l: 'Front desk · 12–10 PM', icon: '🛎️', main: 'desk', mainL: 'Front desk update', shift: '12 PM – 10 PM', sheetL: '12–10 PM front desk daily paper' },
+  supervisor:   { l: 'Supervisor',     icon: '📋', main: 'round',      mainL: 'Supervisor round', sheetL: 'Supervisor daily paper' },
+  housekeeping: { l: 'Housekeeping',   icon: '🧹', main: 'rooms',      mainL: 'Room status update', sheetL: 'Housekeeping daily paper' },
   kitchen:      { l: 'Kitchen / Food', icon: '🍽️', main: 'food_close', mainL: 'Close food bills for the day' },
 };
-const CAT_ORDER = ['frontdesk', 'supervisor', 'housekeeping', 'kitchen'];
+const CAT_ORDER = ['fd_am', 'fd_pm', 'supervisor', 'housekeeping', 'kitchen'];
 const FOOD_FOR = ['Room guest', 'Walk-in / restaurant', 'Staff meal'];
 const FOOD_PAY = ['Added to room bill', 'Cash', 'UPI', 'Card', 'Not paid yet', 'Free / staff'];
 const TEAM_FORMS = {
@@ -1121,7 +1129,7 @@ const TEAM_FORMS = {
     { k: 'staff_present', l: 'Staff on duty right now', t: 'num' },
     { k: 'notes', l: 'Anything else', t: 'text', opt: true },
   ]},
-  desk: { cat: 'frontdesk', title: 'Front desk update', photo: { l: 'Photo of the register page', min: 0, max: 3 }, fields: [
+  desk: { cat: null, title: 'Front desk update', photo: { l: 'Photo of the register page', min: 0, max: 3 }, fields: [
     { k: 'occupied', l: 'Rooms occupied right now', t: 'num' },
     { k: 'checkins', l: 'Check-ins since the last update', t: 'num' },
     { k: 'checkouts', l: 'Check-outs since the last update', t: 'num' },
@@ -1148,6 +1156,89 @@ const TEAM_FORMS = {
     { k: 'upi', l: 'Food money collected by UPI', t: 'money' },
     { k: 'notes', l: 'Anything else', t: 'text', opt: true },
   ]},
+  sheet_fd_am: { cat: 'fd_am', kind: 'sheet', title: 'Morning front desk daily paper', photo: { l: 'Photo of your filled daily paper', min: 1, max: 4 }, fields: [
+    { k: 'handover_by', l: 'Night person who handed over to you', t: 'textline', sec: 'Night handover' },
+    { k: 'night_checkins', l: 'Check-ins during the night', t: 'num' },
+    { k: 'night_cash', l: 'Cash received during the night', t: 'money' },
+    { k: 'night_notes', l: 'Night problems / pending things handed over', t: 'text', opt: true },
+    { k: 'breakfast_guests', l: 'Guests served breakfast', t: 'num', sec: 'Breakfast and payments' },
+    { k: 'breakfast_ok', l: 'Breakfast on time and good?', t: 'yesno' },
+    { k: 'pending_collected', l: 'Pending payments collected today (check-in / check-out)', t: 'money' },
+    { k: 'pending_left', l: 'Rooms still with money due', t: 'textline', opt: true, hint: 'Room numbers and amount' },
+    { k: 'roomcheck', l: 'Cross-check EVERY room', t: 'roomcheck', sec: 'Room check (all rooms)', hint: 'Tap each room after you check it: OK → Issue. Every room must be marked.' },
+    { k: 'roomcheck_issue', l: 'What was wrong in the rooms marked Issue?', t: 'text', opt: true },
+    { k: 'clean_ok', l: 'Reception, lobby and corridors clean?', t: 'yesno' },
+    { k: 'enquiries', l: 'Enquiries handled today (calls, walk-ins, WhatsApp)', t: 'num', sec: 'Enquiries and sales' },
+    { k: 'b2b', l: 'B2B / company enquiries and deals discussed today', t: 'num' },
+    { k: 'b2b_notes', l: 'Which companies / agents, and what was discussed', t: 'text', opt: true },
+    { k: 'bookings_today', l: 'New room bookings made today', t: 'num' },
+    { k: 'guests_talked', l: 'Guests you talked to about their stay', t: 'num', sec: 'Reviews' },
+    { k: 'reviews_received', l: 'New reviews received today', t: 'num' },
+    { k: 'reviews_upgraded', l: 'Reviews upgraded today (guest changed a bad review or gave a good one after you talked)', t: 'num' },
+    { k: 'neg_review', l: 'Any negative review today?', t: 'yesno' },
+    { k: 'neg_review_action', l: 'Negative review: guest name, platform, and what you did (did you call the guest?)', t: 'text', show_if: ['neg_review', 'yes'] },
+    { k: 'review_work', l: 'What did you do today for reviews?', t: 'text' },
+    { k: 'ota_checked', l: 'OTA prices checked today (MakeMyTrip, Booking.com, Agoda, Airbnb)?', t: 'yesno', sec: 'OTA price check' },
+    { k: 'ota_mmt', l: 'Our Double Deluxe price on MakeMyTrip', t: 'money', show_if: ['ota_checked', 'yes'] },
+    { k: 'ota_bcom', l: 'Our Double Deluxe price on Booking.com', t: 'money', show_if: ['ota_checked', 'yes'] },
+    { k: 'ota_agoda', l: 'Our Double Deluxe price on Agoda', t: 'money', show_if: ['ota_checked', 'yes'], opt: true },
+    { k: 'ota_compare', l: 'Nearby hotels price (lowest you saw)', t: 'money', show_if: ['ota_checked', 'yes'], opt: true },
+    { k: 'ota_action', l: 'Price changed / anything wrong on OTA?', t: 'text', show_if: ['ota_checked', 'yes'], opt: true },
+    { k: 'improvement', l: 'One small thing you did today to make the hotel better', t: 'text', sec: 'Make the hotel better' },
+    { k: 'notes', l: 'Anything else for the owner', t: 'text', opt: true },
+  ]},
+  sheet_fd_pm: { cat: 'fd_pm', kind: 'sheet', title: '12–10 PM front desk daily paper', photo: { l: 'Photo of your filled daily paper', min: 1, max: 4 }, fields: [
+    { k: 'finance_updated', l: "All of today's money entered in the hotel software (Finance)?", t: 'yesno', sec: 'Money and finance' },
+    { k: 'cash_in_drawer', l: 'Cash in drawer at end of your shift', t: 'money' },
+    { k: 'pending_collected', l: 'Pending payments collected today', t: 'money' },
+    { k: 'pending_left', l: 'Rooms still with money due', t: 'textline', opt: true, hint: 'Room numbers and amount' },
+    { k: 'food_bills', l: 'Food bills entered in the app today', t: 'num', sec: 'Food' },
+    { k: 'food_all_entered', l: 'ALL paper food bills entered (app and hotel software)?', t: 'yesno' },
+    { k: 'kitchen_clean', l: 'Kitchen checked: clean, food fresh, stock ok?', t: 'yesno' },
+    { k: 'food_notes', l: 'Food problems / complaints', t: 'text', opt: true },
+    { k: 'roomcheck', l: 'Cross-check EVERY room', t: 'roomcheck', sec: 'Room check (all rooms)', hint: 'Tap each room after you check it: OK → Issue. Every room must be marked.' },
+    { k: 'roomcheck_issue', l: 'What was wrong in the rooms marked Issue?', t: 'text', opt: true },
+    { k: 'hygiene_ok', l: 'Hygiene round done (washrooms, corridors, stairs, garbage)?', t: 'yesno', sec: 'Hygiene and maintenance' },
+    { k: 'maint_done', l: 'Maintenance done / followed up today', t: 'text' },
+    { k: 'maint_pending', l: 'Maintenance still pending', t: 'text', opt: true },
+    { k: 'enquiries', l: 'Enquiries handled today', t: 'num', sec: 'Enquiries and sales' },
+    { k: 'bookings_today', l: 'New room bookings made today', t: 'num' },
+    { k: 'ota_checked', l: 'OTA prices checked today (MakeMyTrip, Booking.com, Agoda, Airbnb)?', t: 'yesno', sec: 'OTA price check' },
+    { k: 'ota_mmt', l: 'Our Double Deluxe price on MakeMyTrip', t: 'money', show_if: ['ota_checked', 'yes'] },
+    { k: 'ota_bcom', l: 'Our Double Deluxe price on Booking.com', t: 'money', show_if: ['ota_checked', 'yes'] },
+    { k: 'ota_agoda', l: 'Our Double Deluxe price on Agoda', t: 'money', show_if: ['ota_checked', 'yes'], opt: true },
+    { k: 'ota_compare', l: 'Nearby hotels price (lowest you saw)', t: 'money', show_if: ['ota_checked', 'yes'], opt: true },
+    { k: 'ota_action', l: 'Price changed / anything wrong on OTA?', t: 'text', show_if: ['ota_checked', 'yes'], opt: true },
+    { k: 'notes', l: 'Anything else for the owner', t: 'text', opt: true },
+  ]},
+  sheet_supervisor: { cat: 'supervisor', kind: 'sheet', title: 'Supervisor daily paper', photo: { l: 'Photo of your filled daily paper', min: 1, max: 4 }, fields: [
+    { k: 'roomcheck', l: 'Cross-check EVERY room', t: 'roomcheck', sec: 'Room check (all rooms)', hint: 'Tap each room after you check it: OK → Issue. Every room must be marked.' },
+    { k: 'roomcheck_issue', l: 'What was wrong in the rooms marked Issue?', t: 'text', opt: true },
+    { k: 'lobby_ok', l: 'Lobby and reception', t: 'select', opts: ['Good', 'OK', 'Poor'], sec: 'Hygiene check' },
+    { k: 'stairs_ok', l: 'Stairs and corridors', t: 'select', opts: ['Good', 'OK', 'Poor'] },
+    { k: 'washroom_ok', l: 'Room washrooms', t: 'select', opts: ['Good', 'OK', 'Poor'] },
+    { k: 'terrace_ok', l: 'Terrace, water tank area, garbage', t: 'select', opts: ['Good', 'OK', 'Poor'] },
+    { k: 'kitchen_ok', l: 'Kitchen', t: 'select', opts: ['Good', 'OK', 'Poor'] },
+    { k: 'maint_done', l: 'Maintenance done today (what, which room)', t: 'text', sec: 'Maintenance' },
+    { k: 'maint_pending', l: 'Maintenance still pending', t: 'text', opt: true },
+    { k: 'pump_runs', l: 'Water pump runs today', t: 'num', sec: 'Water' },
+    { k: 'hotwater', l: 'Hot water working in all rooms?', t: 'yesno' },
+    { k: 'staff_present', l: 'Staff present today', t: 'num', sec: 'Staff' },
+    { k: 'staff_notes', l: 'Staff late / absent / not working well', t: 'text', opt: true },
+  ]},
+  sheet_housekeeping: { cat: 'housekeeping', kind: 'sheet', title: 'Housekeeping daily paper', photo: { l: 'Photo of your filled daily paper', min: 1, max: 4 }, fields: [
+    { k: 'staff_names', l: 'Housekeeping staff on duty today', t: 'textline' },
+    { k: 'rooms_cleaned', l: 'Rooms cleaned today', t: 'textline', hint: 'Room numbers' },
+    { k: 'washrooms', l: 'Washrooms of those rooms cleaned (toilet, basin, floor, mirror)?', t: 'yesno', sec: 'Cleaning' },
+    { k: 'linen', l: 'Linen sets changed', t: 'num' },
+    { k: 'dust_rooms', l: 'Rooms dusted (tables, TV, side tables, wardrobe)?', t: 'yesno', sec: 'Dusting' },
+    { k: 'dust_fans', l: 'Fans, lights and AC dusted?', t: 'yesno' },
+    { k: 'dust_windows', l: 'Windows, glass and mirrors cleaned?', t: 'yesno' },
+    { k: 'dust_common', l: 'Lobby, corridors and stairs dusted and mopped?', t: 'yesno' },
+    { k: 'garbage', l: 'Garbage removed from all floors?', t: 'yesno' },
+    { k: 'issues', l: 'Room problems found (leak, AC, TV, bulb, bad smell)', t: 'text', opt: true, sec: 'Problems' },
+    { k: 'supplies_low', l: 'Supplies running low (soap, shampoo, tissue, linen)', t: 'textline', opt: true },
+  ]},
   issue: { cat: null, title: 'Report a problem', photo: { l: 'Photo of the problem', min: 0, max: 4 }, fields: [
     { k: 'type', l: 'What kind of problem?', t: 'select', opts: [] },
     { k: 'room', l: 'Which room?', t: 'room1', opt: true, hint: 'Skip if it is not in a room' },
@@ -1156,9 +1247,11 @@ const TEAM_FORMS = {
     { k: 'urgent', l: 'Urgent? (a guest is affected right now)', t: 'yesno' },
   ]},
 };
-const KIND_CAT = k => (TEAM_FORMS[k] && TEAM_FORMS[k].cat) || null;
+const formOf = (kind, cat) => kind === 'sheet' ? TEAM_FORMS['sheet_' + cat] : TEAM_FORMS[kind];
+const ROOMCHECK_STATES = [{ k: 'ok', l: 'OK' }, { k: 'issue', l: 'Issue' }];
 const hmMin = hm => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
 const minsInto = (date, iso) => Math.floor((new Date(iso) - parseYmd(date)) / 60000);
+const roomsOk = d => { const rc = d.roomcheck || {}; return S.cfg.rooms.filter(r => !rc[r]); };
 const nameKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const ago = iso => { const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000)); return m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} day${m >= 2880 ? 's' : ''}`; };
 const fmtMin = m => { const d = new Date(); d.setHours(Math.floor(m / 60), m % 60, 0, 0); return fmtTime(d.toISOString()); };
@@ -1170,13 +1263,19 @@ function slotsFor(cat, date, updates) {
   const main = updates.filter(u => u.category === cat && u.kind === CAT[cat].main && u.date === date).sort((a, b) => a.created_at.localeCompare(b.created_at));
   const t = today(), nowM = date === t ? minsInto(date, new Date().toISOString()) : date < t ? 1e9 : -1;
   let start = 0;
-  return times.map(hm => {
+  const out = times.map(hm => {
     const due = hmMin(hm), end = due + g;
     const hit = main.find(u => { const m = minsInto(date, u.created_at); return m >= start && m < end; });
     const st = hit ? (minsInto(date, hit.created_at) <= due ? 'ok' : 'late') : nowM >= end ? 'missed' : nowM >= start ? 'due' : 'later';
     start = end;
     return { hm, due, st, u: hit || null };
   });
+  const sd = (S.cfg.team_sheet_due || {})[cat];
+  if (sd) {
+    const due = hmMin(sd), sheet = updates.filter(u => u.category === cat && u.kind === 'sheet' && u.date === date).sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
+    out.push({ hm: sd, due, sheet: true, u: sheet || null, st: sheet ? (minsInto(sheet.date, sheet.created_at) <= due + g ? 'ok' : 'late') : nowM >= due + g ? 'missed' : nowM >= due - 120 ? 'due' : 'later' });
+  }
+  return out;
 }
 function foodSummary(date, updates) {
   const bills = updates.filter(u => u.kind === 'food_bill' && u.date === date);
@@ -1198,7 +1297,10 @@ function teamFlags(T, date) {
   const out = [];
   if (!T || T.date !== date) return out;
   for (const c of CAT_ORDER) for (const s of slotsFor(c, date, T.updates))
-    if (s.st === 'missed') out.push({ lvl: 'red', urgent: c !== 'kitchen', title: `${CAT[c].l}: ${fmtHM(s.hm)} update MISSED`, detail: `Nobody sent the ${CAT[c].mainL.toLowerCase()}` });
+    if (s.st === 'missed') out.push(s.sheet
+      ? { lvl: 'red', urgent: true, title: `${CAT[c].l}: daily paper NOT sent`, detail: `Due by ${fmtHM(s.hm)} with the photo of the filled paper` }
+      : { lvl: 'red', urgent: c !== 'kitchen', title: `${CAT[c].l}: ${fmtHM(s.hm)} update MISSED`, detail: `Nobody sent the ${CAT[c].mainL.toLowerCase()}` });
+  out.push(...sheetFlags(T.updates.filter(u => u.kind === 'sheet' && u.date === date)));
   const open = T.issues.filter(i => i.status === 'open');
   for (const i of open) {
     const old = (Date.now() - new Date(i.created_at)) / 3600000;
@@ -1212,6 +1314,40 @@ function teamFlags(T, date) {
   for (const u of T.updates.filter(x => ['rooms', 'round'].includes(x.kind) && x.date === date).slice(-2)) {
     if (u.data.tank_level === 'Low' || u.data.tank_level === 'Empty') out.push({ lvl: 'red', urgent: true, title: `Water tank ${u.data.tank_level.toUpperCase()}`, detail: `${u.by_name} at ${fmtTime(u.created_at)}`, tu: u.id });
     if (u.data.hotwater === 'no') out.push({ lvl: 'red', urgent: true, title: 'Hot water NOT working', detail: `${u.by_name} at ${fmtTime(u.created_at)}`, tu: u.id });
+  }
+  return out;
+}
+// What the daily papers say: things the owner must see
+function sheetFlags(sheets) {
+  const out = [];
+  const F = (lvl, title, detail, u) => out.push({ lvl, title, detail, tu: u.id, urgent: lvl === 'red' });
+  const ota = [];
+  for (const u of sheets) {
+    const d = u.data, who = `${u.by_name} · ${CAT[u.category].l}`;
+    if (d.roomcheck) {
+      const miss = roomsOk(d), bad = Object.keys(d.roomcheck).filter(r => d.roomcheck[r] === 'issue');
+      if (miss.length) F('amber', `Rooms NOT cross-checked: ${miss.join(', ')}`, who, u);
+      if (bad.length) F('amber', `Room check found problems: ${bad.join(', ')}`, `${d.roomcheck_issue || ''} — ${who}`, u);
+    }
+    if (d.ota_checked === 'no') F('red', 'OTA prices NOT checked', who, u);
+    if (d.ota_checked === 'yes') ota.push(u);
+    if (d.neg_review === 'yes') F('red', 'Negative review today', `${d.neg_review_action || ''} — ${who}`, u);
+    if (d.finance_updated === 'no') F('red', "Today's money NOT entered in the hotel software", who, u);
+    if (d.food_all_entered === 'no') F('red', 'Not all food bills entered', who, u);
+    for (const [k, l] of [['breakfast_ok', 'Breakfast late or not good'], ['clean_ok', 'Reception / lobby not clean'], ['kitchen_clean', 'Kitchen not clean / food not ok'], ['hygiene_ok', 'Hygiene round NOT done'],
+      ['hotwater', 'Hot water not working'], ['washrooms', 'Washrooms NOT cleaned'], ['dust_rooms', 'Rooms NOT dusted'], ['dust_fans', 'Fans / lights / AC NOT dusted'], ['dust_windows', 'Windows and mirrors NOT cleaned'],
+      ['dust_common', 'Lobby / corridors NOT dusted'], ['garbage', 'Garbage NOT removed']]) if (d[k] === 'no') F('amber', l, who, u);
+    const poor = ['lobby_ok', 'stairs_ok', 'washroom_ok', 'terrace_ok', 'kitchen_ok'].filter(k => d[k] === 'Poor');
+    if (poor.length) F('amber', `Supervisor marked POOR: ${poor.map(k => ({ lobby_ok: 'lobby', stairs_ok: 'stairs/corridors', washroom_ok: 'washrooms', terrace_ok: 'terrace/tank', kitchen_ok: 'kitchen' })[k]).join(', ')}`, who, u);
+    if (String(d.maint_pending || '').trim()) F('amber', 'Maintenance pending', `${d.maint_pending} — ${who}`, u);
+    if (String(d.issues || '').trim()) F('amber', 'Housekeeping found problems', `${d.issues} — ${who}`, u);
+  }
+  // Same room should cost about the same on every OTA (rate parity)
+  for (const u of ota) {
+    const v = ['ota_mmt', 'ota_bcom', 'ota_agoda'].map(k => num(u.data[k])).filter(x => x > 0);
+    if (v.length >= 2 && Math.max(...v) > Math.min(...v) * 1.1) F('amber', 'OTA prices do not match each other', `MakeMyTrip ${inr(u.data.ota_mmt)}, Booking.com ${inr(u.data.ota_bcom)}${num(u.data.ota_agoda) ? ', Agoda ' + inr(u.data.ota_agoda) : ''} — ${u.by_name}`, u);
+    const cmp = num(u.data.ota_compare), mine = num(u.data.ota_mmt);
+    if (cmp > 0 && mine > 0 && mine > cmp * 1.25) F('amber', 'Our OTA price is much higher than nearby hotels', `Ours ${inr(mine)} on MakeMyTrip, nearby ${inr(cmp)} — ${u.by_name}`, u);
   }
   return out;
 }
@@ -1248,7 +1384,8 @@ function teamHeader() {
     <div class="top-r">${S.teamName ? `<button class="link-btn light" data-act="tname">Change name</button>` : ''}</div></header>`;
 }
 function renderTeamName() {
-  const recent = (ls.get('teamNames') || []).slice(0, 8);
+  const people = Object.values(S.cfg.team_people || {}).flat();
+  const recent = [...(ls.get('teamNames') || []), ...people].filter((n, i, a) => n && a.findIndex(x => nameKey(x) === nameKey(n)) === i).slice(0, 10);
   app.innerHTML = `${teamHeader()}<main class="wrap narrow">${banner()}
     <h1 class="h1">Who is filling?</h1><p class="muted">Write your own name. Every update shows the owner who sent it and when.</p>
     ${recent.length ? `<div class="staff-grid">${recent.map(n => `<button class="staff-btn" data-act="tpickname" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div><div class="grp-label">Or a new name</div>` : ''}
@@ -1259,7 +1396,8 @@ function slotChips(c, date, ups, owner) {
   const sl = slotsFor(c, date, ups);
   if (!sl.length) return '<span class="muted sm">No fixed time</span>';
   return `<div class="slots">${sl.map(s => {
-    const lab = s.st === 'ok' ? `✓ ${fmtTime(s.u.created_at)}` : s.st === 'late' ? `Late ${fmtTime(s.u.created_at)}` : s.st === 'missed' ? `✗ ${fmtHM(s.hm)} missed` : s.st === 'due' ? `Due ${fmtHM(s.hm)}` : fmtHM(s.hm);
+    const p = s.sheet ? '📄 Paper ' : '';
+    const lab = p + (s.st === 'ok' ? `✓ ${fmtTime(s.u.created_at)}` : s.st === 'late' ? `late ${fmtTime(s.u.created_at)}` : s.st === 'missed' ? `✗ ${fmtHM(s.hm)} missed` : s.st === 'due' ? `due ${fmtHM(s.hm)}` : (s.sheet ? 'by ' : '') + fmtHM(s.hm));
     const cls = { ok: 'green', late: 'amber', missed: 'red', due: 'blue', later: 'grey' }[s.st];
     return `<span class="chip ${cls}"${s.u ? ` data-act="topen" data-id="${s.u.id}"` : ''}>${lab}${s.u && owner ? ` · ${esc(s.u.by_name)}` : ''}</span>`;
   }).join('')}</div>`;
@@ -1309,13 +1447,16 @@ function renderTeamHome() {
 }
 function teamTitle(u) {
   if (u.kind === 'food_bill') return `Food bill ${inr(u.data.total)}${u.data.room ? ' · Room ' + u.data.room : u.data.for ? ' · ' + u.data.for : ''}`;
+  if (u.kind === 'sheet') return (CAT[u.category] || {}).sheetL || 'Daily paper';
   return (TEAM_FORMS[u.kind] || { title: u.kind }).title;
 }
 function renderTeamCat() {
   const c = S.tcat, t = today(), ups = teamAll().filter(u => u.category === c && u.date === t);
   const acts = c === 'kitchen'
     ? `<button class="btn primary block lg" data-act="tform" data-k="food_bill">+ New food bill</button><button class="btn block" data-act="tform" data-k="food_close">Close food bills for the day</button>`
-    : `<button class="btn primary block lg" data-act="tform" data-k="${CAT[c].main}">Fill ${CAT[c].mainL.toLowerCase()}</button>`;
+    : `<button class="btn primary block lg" data-act="tform" data-k="${CAT[c].main}">Fill ${CAT[c].mainL.toLowerCase()}</button>
+       <button class="btn primary block" data-act="tform" data-k="sheet">📄 Send my daily paper (end of shift)</button>
+       ${c === 'fd_pm' || c === 'fd_am' ? `<button class="btn block" data-act="tform" data-k="food_bill">+ Food bill (for kitchen)</button>` : ''}`;
   let extra = '';
   if (c === 'kitchen') {
     const F = foodSummary(t, ups);
@@ -1328,18 +1469,21 @@ function renderTeamCat() {
     <div class="field"><div class="lbl">Today's update times</div>${slotChips(c, t, teamAll(), false)}</div>
     ${acts}
     <button class="btn block" data-act="tform" data-k="issue">⚠ Report a problem</button>
+    <a class="btn block" href="?print=${c}" target="_blank" rel="noopener">🖨 Print the blank daily paper</a>
+    ${CAT[c].shift ? `<p class="muted sm center">Shift ${esc(CAT[c].shift)}</p>` : ''}
     ${extra}
     <section class="card"><h2 class="h2">Sent today</h2>${ups.length ? `<ul class="plain">${ups.slice().reverse().map(u => `<li class="row-between"><span>${esc(teamTitle(u))}<div class="muted sm">${esc(u.by_name)}</div></span><span class="muted sm">${fmtTime(u.created_at)}${u.queued ? ' <span class="chip blue">Waiting to upload</span>' : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing yet today.</p>'}</section>
   </main>`;
 }
 async function openTeamForm(kind) {
-  const def = TEAM_FORMS[kind];
+  const def = formOf(kind, S.tcat);
+  if (!def) return;
   if (kind === 'issue') def.fields[0].opts = S.cfg.issue_types || [];
-  const cat = def.cat || S.tcat || 'frontdesk';
-  const key = `team|${kind}|${today()}`;
+  const cat = def.cat || S.tcat || 'fd_am';
+  const key = `team|${kind}|${cat}|${today()}`;
   let d = null;
   try { d = await Store.getDraft(key); } catch (e) {}
-  S.form = { key, team: true, kind, cat, def, date: today(), data: (d && d.data) || {}, photos: (d && d.photos) || [], errors: [] };
+  S.form = { key, team: true, kind: def.kind || kind, cat, def, date: today(), data: (d && d.data) || {}, photos: (d && d.photos) || [], errors: [] };
   if (kind === 'food_bill' && !S.form.data.items) S.form.data.items = [{ n: '', q: 1, r: '' }];
   if (kind === 'food_bill' && !S.menu && API.teamMenu) API.teamMenu().then(r => { S.menu = r.items || []; if (S.form && S.form.kind === 'food_bill') { const dl = document.getElementById('menuList'); if (dl) dl.innerHTML = menuOpts(); } }, () => {});
   if (kind === 'rooms' && !S.form.data.rooms) {
@@ -1364,6 +1508,7 @@ function renderTeamForm() {
     <button class="back" data-act="tback">‹ Back</button>
     <h1 class="h1">${esc(def.title)}</h1>
     <p class="muted">${CAT[f.cat].icon} ${CAT[f.cat].l} · ${fmtDate(f.date)} · filled by <b>${esc(S.teamName)}</b></p>
+    ${f.kind === 'sheet' ? '<p class="banner blue">Copy the answers from your filled paper, then add a clear photo of the paper at the bottom. Fill it before you leave.</p>' : ''}
     ${f.kind === 'issue' ? `<div class="field"><div class="lbl">Which section is reporting?</div><div class="seg">${CAT_ORDER.map(c => `<button type="button" class="seg-btn${f.cat === c ? ' on' : ''}" data-act="tsetcat" data-c="${c}">${CAT[c].l}</button>`).join('')}</div></div>` : ''}
     <form id="eodForm" novalidate>
       ${def.fields.map(fieldHtml).join('')}
@@ -1447,7 +1592,7 @@ function renderTeamPage() {
       <p class="muted sm">Send this one link to all staff (WhatsApp group). They open it, write their name, pick Front desk, Supervisor, Housekeeping or Kitchen, and send updates. No PIN needed. If the link leaks, make a new one: the old link stops working at once.</p>
       ${S.teamKey ? `<div class="linkbox"><input class="txt" readonly value="${esc(teamUrl())}" aria-label="Staff link"></div>
       <div class="row-gap"><button class="btn sm" data-act="tcopy">Copy link</button><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Hotel team updates. Open this link, write your name and send your updates: ' + teamUrl())}">Share on WhatsApp</a>
-      <button class="btn sm" data-act="tnewlink">${S.tnewArm ? 'Tap again: old link will stop working' : 'Make a new link'}</button></div>` : '<p class="muted">Loading link…</p>'}</section>`;
+      <a class="btn sm" href="?print=all" target="_blank" rel="noopener">🖨 Print daily papers</a><button class="btn sm" data-act="tnewlink">${S.tnewArm ? 'Tap again: old link will stop working' : 'Make a new link'}</button></div>` : '<p class="muted">Loading link…</p>'}</section>`;
     const sections = CAT_ORDER.map(c => {
       const ups = T.updates.filter(u => u.category === c).sort((a, b) => b.created_at.localeCompare(a.created_at));
       return `<section class="card"><h2 class="h2">${CAT[c].icon} ${CAT[c].l}</h2>${slotChips(c, S.date, T.updates, true)}
@@ -1475,7 +1620,14 @@ function renderTeamPage() {
         </tbody></table></div>` : '<p class="muted">No updates in these days.</p>'}
         <p class="muted sm">Score = updates sent on time (late counts half) out of all due updates. Names are as staff typed them.${P.avgFixH != null ? ` Problems take about ${P.avgFixH < 1 ? 'under 1 hour' : Math.round(P.avgFixH) + ' hours'} to fix.` : ''}</p></section>`;
     }
-    body = `${link}<div class="dash-grid">${issues}${food}${sections}${prod}</div>`;
+    const sheets = T.updates.filter(u => u.kind === 'sheet' && (u.category === 'fd_am' || u.category === 'fd_pm'));
+    const KEYS = [['enquiries', 'Enquiries'], ['b2b', 'B2B deals discussed'], ['bookings_today', 'New bookings'], ['guests_talked', 'Guests talked to'], ['reviews_received', 'Reviews received'],
+      ['reviews_upgraded', 'Reviews upgraded'], ['neg_review', 'Negative review'], ['pending_collected', 'Pending money collected'], ['ota_checked', 'OTA prices checked'], ['finance_updated', 'Finance updated'], ['food_bills', 'Food bills entered']];
+    const papers = `<section class="card span2" id="sec-papers"><h2 class="h2">Front desk daily papers</h2>
+      ${sheets.length ? `<div class="tbl-scroll"><table class="tbl"><thead><tr><th></th>${sheets.map(u => `<th class="r" data-act="topen" data-id="${u.id}">${esc(u.by_name)}<div class="muted sm">${esc(CAT[u.category].l)}</div></th>`).join('')}</tr></thead><tbody>
+      ${KEYS.filter(([k]) => sheets.some(u => u.data[k] != null && u.data[k] !== '')).map(([k, l]) => `<tr><td>${l}</td>${sheets.map(u => { const v = u.data[k]; const bad = (k === 'ota_checked' || k === 'finance_updated') && v === 'no' || k === 'neg_review' && v === 'yes'; return `<td class="r${bad ? ' bad' : ''}">${v == null || v === '' ? '—' : v === 'yes' ? 'Yes' : v === 'no' ? 'No' : k === 'pending_collected' ? inr(v) : esc(v)}</td>`; }).join('')}</tr>`).join('')}
+      </tbody></table></div><p class="muted sm">Tap a name to see the full paper and its photo.</p>` : '<p class="muted">No front desk paper sent for this day yet.</p>'}</section>`;
+    body = `${link}<div class="dash-grid">${papers}${issues}${food}${sections}${prod}</div>`;
   }
   const lbl = S.date === t ? 'Today' : S.date === addDays(t, -1) ? 'Yesterday' : '';
   app.innerHTML = `${header()}<main class="wrap wide">
@@ -1487,10 +1639,12 @@ function renderTeamPage() {
 }
 function findTu(id) { return [...(S.team ? S.team.updates : []), ...(S.teamRange ? S.teamRange.updates : [])].find(u => String(u.id) === String(id)); }
 function teamSheetHtml(u) {
-  const def = TEAM_FORMS[u.kind] || { fields: [] };
+  const def = formOf(u.kind, u.category) || { fields: [] };
   const rows = def.fields.filter(f => !['billcheck'].includes(f.t) && (!f.show_if || u.data[f.show_if[0]] === f.show_if[1])).map(f => {
     let v = u.data[f.k], shown;
-    if (f.t === 'rooms') { const rv = v || {}; shown = ROOM_STATES.map(st => { const l = Object.keys(rv).filter(r => rv[r] === st.k); return l.length ? `<div><b>${st.l}:</b> ${esc(l.join(', '))}</div>` : ''; }).join('') || '—'; }
+    if (f.t === 'roomcheck') { const rv = v || {}; const ok = Object.keys(rv).filter(r => rv[r] === 'ok'), bad = Object.keys(rv).filter(r => rv[r] === 'issue'), miss = S.cfg.rooms.filter(r => !rv[r]);
+      shown = `<div><b>OK:</b> ${esc(ok.join(', ') || '—')}</div>${bad.length ? `<div class="neg"><b>Issue:</b> ${esc(bad.join(', '))}</div>` : ''}${miss.length ? `<div class="neg"><b>Not checked:</b> ${esc(miss.join(', '))}</div>` : ''}`; }
+    else if (f.t === 'rooms') { const rv = v || {}; shown = ROOM_STATES.map(st => { const l = Object.keys(rv).filter(r => rv[r] === st.k); return l.length ? `<div><b>${st.l}:</b> ${esc(l.join(', '))}</div>` : ''; }).join('') || '—'; }
     else if (f.t === 'items') shown = `<table class="mini">${(v || []).map(i => `<tr><td>${esc(i.n)}</td><td>${i.q} × ${inr(i.r)}</td><td class="r">${inr(i.q * i.r)}</td></tr>`).join('')}<tr><td colspan="2"><b>Total</b></td><td class="r"><b>${inr(u.data.total)}</b></td></tr></table>`;
     else shown = `<span class="${(f.t === 'yesno' && v === 'no') || (f.k === 'tank_level' && (v === 'Low' || v === 'Empty')) ? 'neg' : ''}">${esc(fmtVal(f, v))}</span>`;
     return `<tr><th>${esc(f.l)}</th><td>${shown}</td></tr>`;
@@ -1501,6 +1655,60 @@ function teamSheetHtml(u) {
     <div class="sheet-body">
       ${u.photos.length ? `<div class="photos big">${u.photos.map(p => `<img src="${esc(API.photoUrl(p))}" data-act="zoom" data-src="${esc(API.photoUrl(p))}" alt="Photo">`).join('')}</div><div class="hint center">Tap a photo to zoom</div>` : '<p class="muted sm">No photo.</p>'}
       <table class="kv">${rows}</table></div></div>`;
+}
+
+// ================= printable daily papers (same questions as the app, in the same order) =================
+function paperHtml(c) {
+  const cat = CAT[c], hotel = esc(S.cfg.hotel_name);
+  const times = (S.cfg.team_schedule || {})[c] || [];
+  const box = '<span class="pbox"></span>';
+  const line = '<span class="pline"></span>';
+  const head = (title) => `<div class="phead"><div><div class="ph-hotel">${hotel}</div><h1>${esc(title)}</h1>${cat.shift ? `<div class="ph-sub">Shift ${esc(cat.shift)}</div>` : ''}</div>
+    <div class="ph-meta"><div>Date ${line}</div><div>Name ${line}</div></div></div>`;
+  const field = f => {
+    if (['cashcheck', 'billcheck'].includes(f.t)) return '';
+    const sec = f.sec ? `<div class="psec">${esc(f.sec)}</div>` : '';
+    const cond = f.show_if ? '<i>If yes:</i> ' : '';
+    const L = `<span class="pl">${cond}${esc(f.l)}</span>`;
+    let v;
+    if (f.t === 'num') v = box;
+    else if (f.t === 'money') v = `₹ ${box}`;
+    else if (f.t === 'yesno') v = '<span class="pc">☐ Yes</span><span class="pc">☐ No</span>';
+    else if (f.t === 'select') v = f.opts.map(o => `<span class="pc">☐ ${esc(o)}</span>`).join('');
+    else if (f.t === 'time') v = `${box} : ${box}`;
+    else if (f.t === 'textline') return `${sec}<div class="prow wide">${L}${line}</div>`;
+    else if (f.t === 'text') return `${sec}<div class="prow wide">${L}${line}${line}</div>`;
+    else if (f.t === 'roomcheck') return `${sec}<div class="prow wide">${L}<div class="pgrid">${S.cfg.rooms.map(r => `<div class="pcell"><b>${esc(r)}</b> ☐ OK ☐ Issue</div>`).join('')}</div></div>`;
+    else return '';
+    return `${sec}<div class="prow">${L}<span class="pv">${v}</span></div>`;
+  };
+  const table = (cols, rows) => `<table class="ptbl"><tr>${cols.map(x => `<th>${esc(x)}</th>`).join('')}</tr>${rows.map(r => `<tr>${cols.map((_, i) => `<td>${r[i] != null ? esc(r[i]) : ''}</td>`).join('')}</tr>`).join('')}</table>`;
+  let during = '';
+  if (c === 'fd_am' || c === 'fd_pm') during = table(['Update due', 'Time sent', 'Rooms occupied', 'Check-ins', 'Check-outs', 'Cash in drawer ₹', 'Sign'], times.map(t => [fmtHM(t)]));
+  if (c === 'supervisor') during = table(['Round due', 'Time done', 'Rooms checked', 'Rooms NOT OK', 'Tank level', 'Sign'], times.map(t => [fmtHM(t)]));
+  if (c === 'housekeeping') during = `<table class="ptbl"><tr><th>Room</th>${times.map(t => `<th>${fmtHM(t)}</th>`).join('')}<th>Cleaned</th><th>Dusted</th></tr>${S.cfg.rooms.map(r => `<tr><td><b>${esc(r)}</b></td>${times.map(() => '<td></td>').join('')}<td>☐</td><td>☐</td></tr>`).join('')}</table><div class="ptip">Write C = Clean, O = Occupied, D = Dirty, M = Maintenance at each time. Send the room status with photos in the app at each time.</div>`;
+  let body;
+  if (c === 'kitchen') {
+    body = `<div class="psec">Food bills — write EVERY bill (front desk enters each one in the app)</div>
+      ${table(['Bill / KOT no', 'Time', 'Room / Walk-in', 'Items and quantity', 'Amount ₹', 'Paid by', 'In app ☐'], Array.from({ length: 16 }, () => []))}
+      <div class="psec">Day close (by ${fmtHM(times[0] || '22:30')})</div>
+      ${TEAM_FORMS.food_close.fields.map(field).join('')}`;
+  } else {
+    const sheet = TEAM_FORMS['sheet_' + c];
+    body = `${during ? `<div class="psec">During the day — send each update in the app at these times</div>${during}` : ''}
+      <div class="psec big">End of shift${(S.cfg.team_sheet_due || {})[c] ? ' — send in the app by ' + fmtHM(S.cfg.team_sheet_due[c]) : ''}</div>
+      ${sheet.fields.map(field).join('')}`;
+  }
+  return `<section class="paper">${head(c === 'kitchen' ? 'Kitchen food bills — daily paper' : cat.sheetL)}${body}
+    <div class="pfoot">Fill this paper during your shift. Before you leave: open the staff link → ${esc(cat.l)} → ${c === 'kitchen' ? 'Close food bills for the day' : 'Send my daily paper'}, copy the numbers and add a clear photo of this page. Owner sign: ${line}</div></section>`;
+}
+function renderPrint(which) {
+  const list = which === 'all' ? CAT_ORDER : CAT_ORDER.includes(which) ? [which] : CAT_ORDER;
+  document.title = `Daily papers · ${S.cfg.hotel_name}`;
+  document.body.classList.add('printing');
+  app.innerHTML = `<div class="noprint pbar"><button class="btn primary" onclick="window.print()">🖨 Print</button>
+    ${CAT_ORDER.map(c => `<a class="btn sm" href="?print=${c}">${esc(CAT[c].l)}</a>`).join('')}<a class="btn sm" href="?print=all">All papers</a><a class="btn sm" href="./">‹ Back to app</a></div>
+    ${list.map(paperHtml).join('')}`;
 }
 
 // ================= routing + events =================
@@ -1577,6 +1785,8 @@ const ACT = {
   tback: () => { const f = S.form; S.form = null; S.view = f && f.kind !== 'issue' && S.tcat ? 'tcat' : 'home'; render(); },
   tsetcat: t => { if (S.form) { S.form.cat = t.dataset.c; render(); } },
   room1: t => { const k = t.dataset.k; S.form.data[k] = S.form.data[k] === t.dataset.room ? '' : t.dataset.room; S.form.errors = S.form.errors.filter(e => e !== k); saveDraft(); render(); },
+  rc: t => { const k = t.dataset.k, rv = S.form.data[k] = S.form.data[k] || {}, r = t.dataset.room; rv[r] = !rv[r] ? 'ok' : rv[r] === 'ok' ? 'issue' : ''; if (!rv[r]) delete rv[r]; S.form.errors = S.form.errors.filter(e => e !== k); saveDraft(); render(); },
+  rcall: t => { const k = t.dataset.k, rv = S.form.data[k] = S.form.data[k] || {}; for (const r of S.cfg.rooms) if (!rv[r]) rv[r] = 'ok'; S.form.errors = S.form.errors.filter(e => e !== k); saveDraft(); render(); },
   itadd: () => { (S.form.data.items = S.form.data.items || []).push({ n: '', q: 1, r: '' }); saveDraft(); render(); const l = document.querySelectorAll('.it-n'); l.length && l[l.length - 1].focus(); },
   itrm: t => { S.form.data.items.splice(Number(t.dataset.i), 1); if (!S.form.data.items.length) S.form.data.items.push({ n: '', q: 1, r: '' }); saveDraft(); render(); },
   itq: t => { const it = S.form.data.items[Number(t.dataset.i)]; it.q = Math.max(0, (num(it.q) || 0) + Number(t.dataset.d)); saveDraft(); render(); },
@@ -1756,6 +1966,8 @@ async function boot() {
   try { S.cfg = (await API.config()).config; }
   catch (e) { app.innerHTML = `<div class="boot">Could not load the app. ${esc(e.message)}<br><br><button class="btn" onclick="location.reload()">Try again</button></div>`; return; }
   document.title = `${S.cfg.hotel_name} · Daily Ops`;
+  const printWhich = new URLSearchParams(location.search).get('print');
+  if (printWhich) return renderPrint(printWhich);
   const urlKey = new URLSearchParams(location.search).get('t');
   if (urlKey) { ls.set('teamKey', urlKey); history.replaceState(null, '', location.pathname); }
   try { S.me = (await API.me()).me; if (S.me) ls.set('me', S.me); else ls.del('me'); }

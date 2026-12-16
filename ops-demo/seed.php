@@ -117,25 +117,41 @@ for ($i = 6; $i >= 0; $i--) {
         if (($i === 2 && $k === 1) || ($i === 4 && $k === 2)) continue; // two missed housekeeping updates
         $rs = [];
         foreach ($rooms as $q => $r) $rs[$r] = ['clean', 'occupied', 'occupied', 'dirty', 'clean'][($q + $i + $k) % 5];
-        $team('housekeeping', 'rooms', $d, $i === 5 && $k === 0 ? '10:35' : $t, $k === 2 && $i % 3 === 0 ? 'Ravi (front desk)' : $hkBy,
+        $team('housekeeping', 'rooms', $d, $i === 5 && $k === 0 ? '10:35' : $t, $k === 2 && $i % 3 === 0 ? 'Alfiya (front desk)' : $hkBy,
             ['rooms' => $rs, 'cleaned' => implode(', ', array_slice($rooms, $k * 3, 3)), 'tank_level' => $i === 1 && $k === 2 ? 'Low' : 'Full', 'hotwater' => 'yes', 'linen' => mt_rand(2, 5)], 2);
     }
     foreach (['10:50', '15:45', '19:50'] as $k => $t) {
         if ($i === 3 && $k === 2) continue;
-        $team('supervisor', 'round', $d, $t, 'Vishal', ['checked' => implode(', ', array_slice($rooms, $k * 4, 4)), 'failed' => $i === 1 && $k === 1 ? '203' : '',
+        $team('supervisor', 'round', $d, $t, 'Sanjit', ['checked' => implode(', ', array_slice($rooms, $k * 4, 4)), 'failed' => $i === 1 && $k === 1 ? '203' : '',
             'common_clean' => $i === 5 && $k === 0 ? 'no' : 'yes', 'tank_level' => 'Full', 'hotwater' => 'yes', 'staff_present' => mt_rand(5, 7), 'notes' => '']);
     }
-    foreach (['08:55', '13:40', '20:50'] as $k => $t) {
-        $team('frontdesk', 'desk', $d, $t, $k === 2 ? ($i % 3 ? 'Ramesh' : 'Sunil') : 'Ravi', ['occupied' => mt_rand(8, 13), 'checkins' => mt_rand(0, 4), 'checkouts' => mt_rand(0, 4),
-            'cash_drawer' => mt_rand(8, 30) * 100, 'dues' => $k === 1 && $i === 2 ? '205' : '', 'guest_issues' => $i === 1 && $k === 1 ? 'Room 203 asked for extra towels' : '', 'notes' => ''], $k === 2 ? 1 : 0);
+    foreach ([['fd_am', '09:50', 'Alfiya'], ['fd_am', '12:55', 'Alfiya'], ['fd_pm', '14:50', 'Vishal'], ['fd_pm', '18:55', 'Vishal']] as $k => [$fc, $t, $fb]) {
+        if ($i === 2 && $k === 3) continue;
+        $team($fc, 'desk', $d, $t, $fb, ['occupied' => mt_rand(8, 13), 'checkins' => mt_rand(0, 4), 'checkouts' => mt_rand(0, 4),
+            'cash_drawer' => mt_rand(8, 30) * 100, 'dues' => $k === 1 && $i === 2 ? '205' : '', 'guest_issues' => $i === 1 && $k === 1 ? 'Room 203 asked for extra towels' : '', 'notes' => ''], $k === 1 ? 1 : 0);
     }
+    $rc = []; foreach ($rooms as $q => $r) $rc[$r] = ($i === 1 && $r === '203') ? 'issue' : 'ok';
+    $rcPart = $rc; if ($i === 2) { unset($rcPart['301'], $rcPart['302']); }
+    $ota = ['ota_checked' => $i === 4 ? 'no' : 'yes', 'ota_mmt' => 2499, 'ota_bcom' => $i === 1 ? 2999 : 2499, 'ota_agoda' => 2599, 'ota_compare' => 2300, 'ota_action' => $i === 1 ? 'Booking.com price higher, told owner' : ''];
+    $team('fd_am', 'sheet', $d, '17:25', 'Alfiya', ['handover_by' => $i % 2 ? 'Ramesh' : 'Sunil', 'night_checkins' => mt_rand(0, 3), 'night_cash' => mt_rand(0, 15) * 100, 'night_notes' => '',
+        'breakfast_guests' => mt_rand(8, 20), 'breakfast_ok' => $i === 3 ? 'no' : 'yes', 'pending_collected' => mt_rand(10, 60) * 100, 'pending_left' => $i === 2 ? '205 ₹1,500' : '',
+        'roomcheck' => $rc, 'roomcheck_issue' => $i === 1 ? '203 bathroom smell' : '', 'clean_ok' => 'yes', 'enquiries' => mt_rand(5, 14), 'b2b' => mt_rand(0, 3), 'b2b_notes' => 'Called 2 travel agents, 1 company stay for Jan',
+        'bookings_today' => mt_rand(1, 6), 'guests_talked' => mt_rand(4, 12), 'reviews_received' => mt_rand(0, 3), 'reviews_upgraded' => mt_rand(0, 2), 'neg_review' => $i === 1 ? 'yes' : 'no',
+        'neg_review_action' => $i === 1 ? 'Nikhil Arora, Booking.com. Called him, gave 10% off next stay' : '', 'review_work' => 'Asked check-out guests for Google review', 'improvement' => 'Fixed loose curtain in lobby'] + $ota, 1);
+    if ($i !== 3) $team('fd_pm', 'sheet', $d, '21:50', 'Vishal', ['finance_updated' => $i === 2 ? 'no' : 'yes', 'cash_in_drawer' => mt_rand(10, 30) * 100, 'pending_collected' => mt_rand(0, 30) * 100,
+        'food_bills' => mt_rand(3, 6), 'food_all_entered' => 'yes', 'kitchen_clean' => 'yes', 'roomcheck' => $rcPart, 'hygiene_ok' => 'yes', 'maint_done' => 'Changed bulb 2nd floor',
+        'maint_pending' => $i === 1 ? 'Room 106 tap' : '', 'enquiries' => mt_rand(2, 8), 'bookings_today' => mt_rand(0, 4)] + $ota, 1);
+    $team('supervisor', 'sheet', $d, '20:20', 'Sanjit', ['roomcheck' => $rc, 'lobby_ok' => 'Good', 'stairs_ok' => $i === 5 ? 'Poor' : 'Good', 'washroom_ok' => 'OK', 'terrace_ok' => 'Good', 'kitchen_ok' => 'OK',
+        'maint_done' => 'AC 204 checked', 'pump_runs' => 2, 'hotwater' => 'yes', 'staff_present' => mt_rand(5, 7)], 1);
+    $team('housekeeping', 'sheet', $d, '17:55', $hkBy, ['staff_names' => 'Sita, Mohan', 'rooms_cleaned' => '103, 104, 105, 201, 202', 'washrooms' => 'yes', 'linen' => mt_rand(4, 9),
+        'dust_rooms' => 'yes', 'dust_fans' => $i === 2 ? 'no' : 'yes', 'dust_windows' => 'yes', 'dust_common' => 'yes', 'garbage' => 'yes', 'issues' => '', 'supplies_low' => $i === 0 ? 'Shampoo' : ''], 1);
     $count = mt_rand(3, 6); $sum = 0;
     for ($b = 0; $b < $count; $b++) {
         $items = [];
         foreach (array_rand($menu, 2) as $mi) { $items[] = ['n' => $menu[$mi][0], 'q' => mt_rand(1, 3), 'r' => $menu[$mi][1]]; }
         $tot = array_sum(array_map(fn($x) => $x['q'] * $x['r'], $items)); $sum += $tot;
         $isRoom = $b % 3 !== 2;
-        $team('kitchen', 'food_bill', $d, sprintf('%02d:%02d', 9 + $b * 2, 10 + $b * 7), 'Ravi', ['bill_no' => (string)(100 + $i * 10 + $b), 'for' => $isRoom ? 'Room guest' : 'Walk-in / restaurant',
+        $team('kitchen', 'food_bill', $d, sprintf('%02d:%02d', 9 + $b * 2, 10 + $b * 7), $b % 2 ? 'Vishal' : 'Alfiya', ['bill_no' => (string)(100 + $i * 10 + $b), 'for' => $isRoom ? 'Room guest' : 'Walk-in / restaurant',
             'room' => $isRoom ? $rooms[($b * 5 + $i) % count($rooms)] : null, 'guest' => '', 'items' => $items, 'total' => $tot,
             'payment' => $isRoom ? 'Added to room bill' : ($b % 2 ? 'UPI' : 'Cash'), 'in_cms' => $isRoom ? ($i === 1 && $b === 0 ? 'no' : 'yes') : null], 0);
     }
@@ -144,9 +160,9 @@ for ($i = 6; $i >= 0; $i--) {
 $ti = $pdo->prepare('INSERT INTO team_issues(client_id, category, date, by_name, type, room, place, details, urgent, photos, created_at, received_at, status, fixed_at, fixed_by, fix_note, fix_photos) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
 $iss = [
     [5, '11:10', 'housekeeping', 'Sita', 'Water', '', 'Water tank', 'Tank overflow pipe leaking', 0, ['fixed', 5, '16:30', 'Vishal', 'Plumber changed the pipe']],
-    [3, '09:30', 'frontdesk', 'Ravi', 'AC / TV', '204', '', 'AC dripping water on the bed', 1, ['fixed', 2, '12:00', 'Vishal', 'AC mechanic cleaned drain']],
+    [3, '09:30', 'fd_am', 'Alfiya', 'AC / TV', '204', '', 'AC dripping water on the bed', 1, ['fixed', 2, '12:00', 'Vishal', 'AC mechanic cleaned drain']],
     [1, '18:20', 'housekeeping', 'Mohan', 'Maintenance', '106', '', 'Bathroom tap loose, water keeps running', 0, null],
-    [0, '08:15', 'frontdesk', 'Ravi', 'Hot water', '203', '', 'Guest says no hot water in shower', 1, null],
+    [0, '08:15', 'fd_am', 'Alfiya', 'Hot water', '203', '', 'Guest says no hot water in shower', 1, null],
 ];
 foreach ($iss as $k => [$ago, $t, $cat, $by, $type, $room, $place, $det, $urg, $fix]) {
     $d = date('Y-m-d', strtotime("-$ago days")); $at = date('c', strtotime("$d $t"));
