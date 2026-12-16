@@ -23,6 +23,9 @@ $UP = $DATA . '/uploads';
 if (!is_dir($UP) && !@mkdir($UP, 0775, true)) fail('Cannot create data folder. Check folder permissions.', 500);
 if (!file_exists($DATA . '/.htaccess')) @file_put_contents($DATA . '/.htaccess', "<IfModule mod_authz_core.c>\n  Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n  Deny from all\n</IfModule>\n");
 
+const TEAM_CATS = ['fd_am', 'fd_pm', 'supervisor', 'housekeeping', 'kitchen'];
+const TEAM_KINDS = ['rooms', 'round', 'desk', 'sheet', 'food_bill', 'food_close'];
+const ISSUE_TYPES = ['Maintenance', 'Water', 'Hot water', 'Electricity', 'AC / TV', 'Room cleaning', 'Washroom', 'Guest complaint', 'Other'];
 const ROLES = ['admin', 'manager', 'supervisor', 'receptionist', 'housekeeping', 'kitchen'];
 
 // ---------------- helpers ----------------
@@ -50,6 +53,18 @@ function db(): PDO {
         details TEXT, source TEXT, reported_by TEXT, hk_staff TEXT, hk_names TEXT, sup_staff TEXT,
         status TEXT NOT NULL DEFAULT \'open\', created_at TEXT NOT NULL)');
     $pdo->exec('CREATE INDEX IF NOT EXISTS ix_comp_date ON complaints(date)');
+    // Team updates: the shared staff link. Filled by category (front desk, supervisor, housekeeping, kitchen), not by login.
+    $pdo->exec('CREATE TABLE IF NOT EXISTS team_updates(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, client_id TEXT UNIQUE, category TEXT NOT NULL, kind TEXT NOT NULL,
+        date TEXT NOT NULL, by_name TEXT NOT NULL, data TEXT NOT NULL, photos TEXT NOT NULL,
+        created_at TEXT NOT NULL, received_at TEXT NOT NULL)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS ix_tu_date ON team_updates(date)');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS team_issues(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, client_id TEXT UNIQUE, category TEXT NOT NULL, date TEXT NOT NULL,
+        by_name TEXT NOT NULL, type TEXT NOT NULL, room TEXT, place TEXT, details TEXT, urgent INTEGER NOT NULL DEFAULT 0,
+        photos TEXT NOT NULL, created_at TEXT NOT NULL, received_at TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT \'open\', fixed_at TEXT, fixed_by TEXT, fix_note TEXT, fix_photos TEXT)');
+    $pdo->exec('CREATE INDEX IF NOT EXISTS ix_ti_status ON team_issues(status)');
     return $pdo;
 }
 
@@ -58,7 +73,19 @@ function staff_by_id(?string $id): ?array {
     foreach ($cfg['staff'] as $s) if ($s['id'] === $id) return $s;
     return null;
 }
-function me(): ?array { return staff_by_id($_SESSION['staff_id'] ?? null); }
+// ---- shared team link: one secret link for all staff, kept in the data folder so the owner can change it ----
+function team_key(): string {
+    global $DATA;
+    $f = $DATA . '/team_key.txt';
+    $k = is_file($f) ? trim((string)file_get_contents($f)) : '';
+    if (!preg_match('/^[a-f0-9]{24,64}$/', $k)) { $k = bin2hex(random_bytes(12)); file_put_contents($f, $k); }
+    return $k;
+}
+const TEAM_ME = ['id' => 'team', 'name' => 'Hotel team', 'role' => 'team'];
+function me(): ?array {
+    if (!empty($_SESSION['team'])) return hash_equals(hash('sha256', team_key()), (string)$_SESSION['team']) ? TEAM_ME : null;
+    return staff_by_id($_SESSION['staff_id'] ?? null);
+}
 function need_login(): array { $m = me(); if (!$m) fail('Please log in again', 401); return $m; }
 function need_admin(): array { $m = need_login(); if ($m['role'] !== 'admin') fail('Only the owner can do this', 403); return $m; }
 function need_post(): void { if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('Use POST', 405); }
@@ -74,6 +101,58 @@ function row_out(array $r): array {
     $r['data'] = json_decode($r['data'], true) ?: new stdClass();
     $r['photos'] = json_decode($r['photos'], true) ?: [];
     $r['ai'] = $r['ai'] ? json_decode($r['ai'], true) : null;
+    return $r;
+}
+function team_schedule(): array {
+    global $cfg;
+    $def = ['fd_am' => ['10:00', '13:00'], 'fd_pm' => ['15:00', '19:00'], 'supervisor' => ['11:00', '16:00', '20:00'],
+            'housekeeping' => ['10:00', '13:00', '17:00'], 'kitchen' => ['22:30']];
+    $c = is_array($cfg['team_schedule'] ?? null) ? $cfg['team_schedule'] : [];
+    $out = [];
+    foreach (TEAM_CATS as $k) {
+        $list = array_values(array_filter((array)($c[$k] ?? $def[$k]), fn($t) => is_string($t) && preg_match('/^\d{2}:\d{2}$/', $t)));
+        sort($list); $out[$k] = $list;
+    }
+    return $out;
+}
+function need_team(): array {
+    $m = need_login();
+    if ($m['role'] === 'admin') fail('Open the staff link to send updates', 403);
+    return $m;
+}
+function clean_name($v): string {
+    $n = trim(preg_replace('/\s+/', ' ', (string)$v));
+    return mb_substr($n, 0, 40);
+}
+function save_photos(array $list, string $date, string $tag, int $max): array {
+    global $UP;
+    $photos = [];
+    foreach (array_slice($list, 0, $max) as $p) {
+        if (!is_string($p) || !preg_match('#^data:image/(jpeg|png|webp);base64,(.+)$#s', $p, $mm)) continue;
+        $bin = base64_decode($mm[2], true);
+        if ($bin === false || strlen($bin) > 8 * 1024 * 1024 || !@getimagesizefromstring($bin)) continue;
+        $ext = $mm[1] === 'jpeg' ? 'jpg' : $mm[1];
+        $name = $date . '_' . $tag . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
+        file_put_contents($UP . '/' . $name, $bin);
+        $photos[] = $name;
+    }
+    return $photos;
+}
+function client_time($v): string {
+    $ts = strtotime((string)$v);
+    return ($ts && $ts <= time() + 300 && $ts >= time() - 8 * 86400) ? date('c', $ts) : date('c');
+}
+function tu_out(array $r): array {
+    $r['id'] = (int)$r['id'];
+    $r['data'] = json_decode($r['data'], true) ?: new stdClass();
+    $r['photos'] = json_decode($r['photos'], true) ?: [];
+    return $r;
+}
+function ti_out(array $r): array {
+    $r['id'] = (int)$r['id'];
+    $r['urgent'] = (int)$r['urgent'];
+    $r['photos'] = json_decode($r['photos'], true) ?: [];
+    $r['fix_photos'] = $r['fix_photos'] ? (json_decode($r['fix_photos'], true) ?: []) : [];
     return $r;
 }
 function client_ip(): string { return $_SERVER['REMOTE_ADDR'] ?? '0'; }
@@ -96,6 +175,16 @@ case 'config':
         'penalty_amount' => (int)($cfg['penalty_amount'] ?? 500),
         'warning_window_days' => (int)($cfg['warning_window_days'] ?? 30),
         'demo' => !empty($cfg['demo']),
+        // Times each team category must send its main update (owner sees missed ones). Change in config.php: 'team_schedule'.
+        'team_schedule' => team_schedule(),
+        'team_grace_min' => (int)($cfg['team_grace_min'] ?? 45),
+        'issue_types' => ISSUE_TYPES,
+        // When each person's daily paper (photo + numbers) is due. Change in config.php: 'team_sheet_due'.
+        'team_sheet_due' => array_merge(['fd_am' => '17:30', 'fd_pm' => '22:00', 'supervisor' => '20:30', 'housekeeping' => '18:00'],
+            is_array($cfg['team_sheet_due'] ?? null) ? $cfg['team_sheet_due'] : []),
+        // Names shown as quick picks on the staff link (staff can still type any name). Change in config.php: 'team_people'.
+        'team_people' => is_array($cfg['team_people'] ?? null) ? $cfg['team_people']
+            : ['fd_am' => ['Alfiya'], 'fd_pm' => ['Vishal'], 'supervisor' => ['Sanjit'], 'housekeeping' => [], 'kitchen' => []],
     ]]);
 
 case 'me':
@@ -118,6 +207,7 @@ case 'login':
         fail('Wrong PIN', 401);
     }
     session_regenerate_id(true);
+    unset($_SESSION['team']);
     $_SESSION['staff_id'] = $s['id'];
     out(['me' => pub_staff($s)]);
 
@@ -131,6 +221,7 @@ case 'submit':
     need_post();
     $m = need_login();
     if ($m['role'] === 'admin') fail('The owner account does not submit EODs');
+    if ($m['role'] === 'team') fail('Use the team update forms');
     $b = body();
     $cid = preg_replace('/[^a-zA-Z0-9-]/', '', (string)($b['client_id'] ?? ''));
     if ($cid === '') fail('Missing form id');
@@ -386,6 +477,7 @@ case 'photo':
     $f = basename((string)($_GET['f'] ?? ''));
     if (!preg_match('/^[\w.-]+\.(jpg|png|webp)$/', $f)) fail('Bad file', 404);
     if ($m['role'] !== 'admin' && strpos($f, '_' . $m['id'] . '_') === false) fail('Not allowed', 403);
+    // Team photos (shared link) are named *_team_*; only the team session and the owner can open them
     global $UP;
     $path = $UP . '/' . $f;
     if (!is_file($path)) fail('Not found', 404);
@@ -467,6 +559,162 @@ case 'ai_read':
     $ai = ['values' => $vals, 'at' => date('c'), 'model' => $cfg['ai_model'] ?? ''];
     db()->prepare('UPDATE submissions SET ai = ? WHERE id = ?')->execute([json_encode($ai, JSON_UNESCAPED_UNICODE), $sub['id']]);
     out(['ai' => $ai]);
+
+// ---------------- team (shared staff link) ----------------
+case 'team_join':
+    need_post();
+    $b = body();
+    $ip = client_ip();
+    db()->prepare('DELETE FROM login_fail WHERE at < ?')->execute([time() - 15 * 60]);
+    $st = db()->prepare('SELECT COUNT(*) FROM login_fail WHERE ip = ?');
+    $st->execute([$ip]);
+    if ((int)$st->fetchColumn() >= 10) fail('Too many tries. Try again in 15 minutes.', 429);
+    if (!hash_equals(team_key(), (string)($b['key'] ?? ''))) {
+        db()->prepare('INSERT INTO login_fail(ip, at) VALUES(?, ?)')->execute([$ip, time()]);
+        usleep(600000);
+        fail('This staff link is old or wrong. Ask the owner for the new link.', 401);
+    }
+    session_regenerate_id(true);
+    unset($_SESSION['staff_id']);
+    $_SESSION['team'] = hash('sha256', team_key());
+    out(['me' => pub_staff(TEAM_ME)]);
+
+case 'team_link':
+    need_admin();
+    out(['key' => team_key()]);
+
+case 'team_link_new':
+    need_post(); need_admin();
+    file_put_contents($DATA . '/team_key.txt', bin2hex(random_bytes(12)));
+    out(['key' => team_key()]);
+
+case 'team_add':
+    need_post();
+    $m = need_team();
+    $b = body();
+    $cid = preg_replace('/[^a-zA-Z0-9-]/', '', (string)($b['client_id'] ?? ''));
+    if ($cid === '') fail('Missing form id');
+    $kind = (string)($b['kind'] ?? '');
+    $tbl = $kind === 'issue' ? 'team_issues' : 'team_updates';
+    $st = db()->prepare("SELECT id FROM $tbl WHERE client_id = ?");
+    $st->execute([$cid]);
+    if ($dup = $st->fetchColumn()) out(['ok' => true, 'id' => (int)$dup, 'duplicate' => true]);
+    $cat = (string)($b['category'] ?? '');
+    if (!in_array($cat, TEAM_CATS, true)) fail('Pick a category');
+    $date = valid_date($b['date'] ?? '');
+    if ($date > date('Y-m-d', strtotime('+1 day')) || $date < date('Y-m-d', strtotime('-3 days'))) fail('Date must be within the last 3 days');
+    $by = clean_name($b['by_name'] ?? '');
+    if ($m['role'] !== 'team') $by = $m['name'];
+    if (mb_strlen($by) < 2) fail('Write your name');
+    $d = is_array($b['data'] ?? null) ? $b['data'] : [];
+    $created = client_time($b['created_at'] ?? '');
+    $rooms = array_map('strval', $cfg['rooms']);
+
+    if ($kind === 'issue') {
+        $type = (string)($d['type'] ?? '');
+        if (!in_array($type, ISSUE_TYPES, true)) fail('Pick the kind of problem');
+        $room = (string)($d['room'] ?? '');
+        if ($room !== '' && !in_array($room, $rooms, true)) $room = '';
+        $details = mb_substr(trim((string)($d['details'] ?? '')), 0, 1000);
+        if ($details === '') fail('Write what the problem is');
+        $photos = save_photos((array)($b['photos'] ?? []), $date, 'team', 4);
+        db()->prepare('INSERT INTO team_issues(client_id, category, date, by_name, type, room, place, details, urgent, photos, created_at, received_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+            ->execute([$cid, $cat, $date, $by, $type, $room, mb_substr(trim((string)($d['place'] ?? '')), 0, 80), $details,
+                       ($d['urgent'] ?? '') === 'yes' ? 1 : 0, json_encode($photos), $created, date('c')]);
+        out(['ok' => true, 'id' => (int)db()->lastInsertId()]);
+    }
+
+    if (!in_array($kind, TEAM_KINDS, true)) fail('Unknown update type');
+    if ($kind === 'food_bill') {
+        $items = [];
+        $total = 0.0;
+        foreach (array_slice((array)($d['items'] ?? []), 0, 40) as $it) {
+            $n = mb_substr(trim((string)($it['n'] ?? '')), 0, 60);
+            $q = (float)($it['q'] ?? 0); $r = (float)($it['r'] ?? 0);
+            if ($n === '' || $q <= 0 || $q > 999 || $r < 0 || $r > 100000) continue;
+            $items[] = ['n' => $n, 'q' => $q, 'r' => $r];
+            $total += $q * $r;
+        }
+        if (!$items) fail('Add at least one item with quantity');
+        $d['items'] = $items;
+        $d['total'] = round($total, 2);
+        if (($d['room'] ?? '') !== '' && !in_array((string)$d['room'], $rooms, true)) fail('Pick a room');
+    }
+    if ($kind === 'rooms' && is_array($d['rooms'] ?? null)) {
+        $d['rooms'] = array_filter($d['rooms'], fn($v, $k) => in_array((string)$k, $rooms, true) && in_array($v, ['clean', 'occupied', 'dirty', 'blocked'], true), ARRAY_FILTER_USE_BOTH);
+    }
+    $data = json_encode($d, JSON_UNESCAPED_UNICODE);
+    if (strlen($data) > 100000) fail('Form is too large');
+    $photos = save_photos((array)($b['photos'] ?? []), $date, 'team', 6);
+    if (in_array($kind, ['rooms', 'round'], true) && !$photos) fail('Please add at least one photo');
+    if (in_array($kind, ['sheet', 'food_close'], true) && !$photos) fail('Please add the photo of your filled paper');
+    db()->prepare('INSERT INTO team_updates(client_id, category, kind, date, by_name, data, photos, created_at, received_at) VALUES(?,?,?,?,?,?,?,?,?)')
+        ->execute([$cid, $cat, $kind, $date, $by, $data, json_encode($photos), $created, date('c')]);
+    out(['ok' => true, 'id' => (int)db()->lastInsertId()]);
+
+case 'team_day':
+    need_login();
+    $date = valid_date($_GET['date'] ?? date('Y-m-d'));
+    $st = db()->prepare('SELECT * FROM team_updates WHERE date = ? ORDER BY created_at');
+    $st->execute([$date]);
+    $ups = array_map('tu_out', $st->fetchAll());
+    $st = db()->prepare("SELECT * FROM team_issues WHERE status = 'open' OR date = ? OR substr(fixed_at, 1, 10) = ? ORDER BY created_at DESC LIMIT 200");
+    $st->execute([$date, $date]);
+    out(['date' => $date, 'updates' => $ups, 'issues' => array_map('ti_out', $st->fetchAll())]);
+
+case 'team_range':
+    need_admin();
+    $from = valid_date($_GET['from'] ?? ''); $to = valid_date($_GET['to'] ?? '');
+    if ($from > $to || strtotime($to) - strtotime($from) > 62 * 86400) fail('Bad range');
+    $st = db()->prepare('SELECT id, category, kind, date, by_name, data, photos, created_at, received_at FROM team_updates WHERE date BETWEEN ? AND ? ORDER BY created_at');
+    $st->execute([$from, $to]);
+    $ups = array_map('tu_out', $st->fetchAll());
+    $st = db()->prepare('SELECT * FROM team_issues WHERE date BETWEEN ? AND ? OR substr(fixed_at, 1, 10) BETWEEN ? AND ? ORDER BY created_at');
+    $st->execute([$from, $to, $from, $to]);
+    out(['updates' => $ups, 'issues' => array_map('ti_out', $st->fetchAll())]);
+
+case 'team_issue_fix':
+    need_post();
+    $m = need_login();
+    $b = body();
+    $by = $m['role'] === 'team' ? clean_name($b['by_name'] ?? '') : $m['name'];
+    if (mb_strlen($by) < 2) fail('Write your name');
+    $st = db()->prepare('SELECT * FROM team_issues WHERE id = ?');
+    $st->execute([(int)($b['id'] ?? 0)]);
+    $row = $st->fetch();
+    if (!$row) fail('Not found', 404);
+    $reopen = !empty($b['reopen']);
+    if ($reopen) {
+        if ($m['role'] !== 'admin') fail('Only the owner can reopen', 403);
+        db()->prepare("UPDATE team_issues SET status = 'open', fixed_at = NULL, fixed_by = NULL, fix_note = NULL, fix_photos = NULL WHERE id = ?")->execute([$row['id']]);
+        out(['ok' => true]);
+    }
+    if ($row['status'] !== 'open') out(['ok' => true]);
+    $photos = save_photos((array)($b['photos'] ?? []), date('Y-m-d'), 'team', 3);
+    db()->prepare("UPDATE team_issues SET status = 'fixed', fixed_at = ?, fixed_by = ?, fix_note = ?, fix_photos = ? WHERE id = ?")
+        ->execute([date('c'), $by, mb_substr(trim((string)($b['note'] ?? '')), 0, 500), json_encode($photos), $row['id']]);
+    out(['ok' => true]);
+
+case 'team_menu':
+    need_login();
+    // Food menu names and prices from the hotel CMS (public menu), kept for 6 hours. Empty if the CMS is not linked.
+    $f = $DATA . '/menu_cache.json';
+    if (is_file($f) && filemtime($f) > time() - 6 * 3600) { $j = json_decode((string)file_get_contents($f), true); if (is_array($j)) out(['items' => $j]); }
+    $base = rtrim((string)($cfg['cms_api_url'] ?? ''), '/');
+    $items = [];
+    if ($base !== '' && function_exists('curl_init')) {
+        $ch = curl_init($base . '/api/menu/items');
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_HTTPHEADER => ['Accept: application/json']]);
+        $body = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+        $j = ($body !== false && $code === 200) ? json_decode((string)$body, true) : null;
+        if (is_array($j)) foreach ($j as $it) {
+            $n = trim((string)($it['name'] ?? '')); $c = (float)($it['cost'] ?? 0);
+            if ($n !== '' && $c > 0) $items[] = ['n' => mb_substr($n, 0, 60), 'r' => $c];
+        }
+        if ($items) { usort($items, fn($a, $b) => strcasecmp($a['n'], $b['n'])); @file_put_contents($f, json_encode($items, JSON_UNESCAPED_UNICODE)); }
+    }
+    if (!$items && is_file($f)) { $j = json_decode((string)file_get_contents($f), true); if (is_array($j)) $items = $j; }
+    out(['items' => $items]);
 
 default:
     fail('Unknown action', 404);
