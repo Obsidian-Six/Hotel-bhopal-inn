@@ -3,7 +3,7 @@ import { useLocation, Link } from 'react-router-dom';
 import axios from 'axios';
 import config from '../config';
 import { useAuth } from '@/lib/AuthContext';
-import { Image as ImageIcon, Bed, LogOut, Home, Star, MessageSquare, ShieldCheck, FileEdit } from 'lucide-react';
+import { Image as ImageIcon, Bed, LogOut, Home, Star, MessageSquare, ShieldCheck, FileEdit, Newspaper } from 'lucide-react';
 import RoomManagement from '@/components/admin/RoomManagement';
 import BanquetManagement from '@/components/admin/BanquetManagement';
 
@@ -19,6 +19,7 @@ import ChangePassword from '@/components/admin/ChangePassword';
 import ReelManagement from '@/components/admin/ReelManagement';
 import FoodMenuManagement from '@/components/admin/FoodMenuManagement';
 import PostManagement from '@/components/admin/PostManagement';
+import BlogManagement from '@/components/admin/BlogManagement';
 import FrontDeskAnalytics from '@/components/admin/FrontDeskAnalytics';
 import AmendmentsManagement from '@/components/admin/AmendmentsManagement';
 import PaytmCrossCheck from '@/components/admin/PaytmCrossCheck';
@@ -340,6 +341,13 @@ const AdminDashboard = ({ portalMode }) => {
             <Camera size={18} className="shrink-0" />
             <span className="truncate">Instagram Posts</span>
           </button>
+          <button 
+            onClick={() => goTab('blog')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-sm text-xs font-bold uppercase tracking-wider transition-all ${activeTab === 'blog' ? 'bg-[#BFA37E] text-white shadow-md' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}
+          >
+            <Newspaper size={18} className="shrink-0" />
+            <span className="truncate">Blog</span>
+          </button>
         </nav>
 
         <div className="p-4 border-t border-white/10 space-y-1">
@@ -500,6 +508,8 @@ const AdminDashboard = ({ portalMode }) => {
             <FoodMenuManagement />
           ) : activeTab === 'posts' ? (
             <PostManagement />
+          ) : activeTab === 'blog' ? (
+            <BlogManagement />
           ) : null}
         </div>
       </main>

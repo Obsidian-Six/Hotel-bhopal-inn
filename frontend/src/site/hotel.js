@@ -39,6 +39,7 @@ export const MAIN_LINKS = [
   { to: '/menu', label: 'Order Food' },
   { to: '/gallery', label: 'Gallery' },
   { to: '/offers', label: 'Offers' },
+  { to: '/blog', label: 'Bhopal Guide' },
   { to: '/about', label: 'About Us' },
   { to: '/contact', label: 'Contact' },
 ];

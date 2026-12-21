@@ -143,3 +143,19 @@
   .admin-main .fixed.inset-0 > div { max-width: 100%; max-height: 96vh; overflow-y: auto; }
   .admin-main input, .admin-main select, .admin-main textarea { font-size: 16px; } /* stops iPhone zooming into fields */
 }
+
+/* Blog article text */
+@layer components {
+  .prose-blog { @apply text-[18px] leading-[1.75] text-ink/90; }
+  .prose-blog > * + * { @apply mt-5; }
+  .prose-blog h2 { @apply font-display text-[28px] sm:text-[32px] leading-[1.2] text-ink mt-12; }
+  .prose-blog h3 { @apply font-display text-[22px] sm:text-[24px] leading-[1.3] text-ink mt-9; }
+  .prose-blog a { @apply underline decoration-1 underline-offset-4 text-clay; }
+  .prose-blog ul { @apply list-disc pl-6 space-y-2; }
+  .prose-blog ol { @apply list-decimal pl-6 space-y-2; }
+  .prose-blog img { @apply rounded-[20px] w-full my-8; }
+  .prose-blog blockquote { @apply border-l-2 border-clay pl-5 italic text-ink-soft; }
+  .prose-blog table { @apply w-full text-[15px] border-collapse; }
+  .prose-blog th, .prose-blog td { @apply border-b border-line py-2 pr-4 text-left align-top; }
+  .prose-blog strong { @apply text-ink font-semibold; }
+}

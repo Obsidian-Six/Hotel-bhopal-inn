@@ -26,6 +26,8 @@ const TermsAndConditions = lazy(() => import('@/pages/TermsAndConditions'))
 const RefundPolicy = lazy(() => import('@/pages/RefundPolicy'))
 const DemoStart = lazy(() => import('@/pages/DemoStart'))
 const NotFound = lazy(() => import('@/pages/NotFound'))
+const Blog = lazy(() => import('@/pages/Blog'))
+const BlogPost = lazy(() => import('@/pages/BlogPost'))
 const TeamStaff = lazy(() => import('@/pages/TeamStaff'))
 const TeamPrint = lazy(() => import('@/pages/TeamPrint'))
 import { IS_DEMO } from '@/lib/demo'
@@ -98,6 +100,8 @@ function App() {
             <Route path="/superadmin-login" element={<Navigate to="/super-admin-login" replace />} />
             
             <Route path="/faq" element={<FAQ />} />
+            <Route path="/blog" element={<Blog />} />
+            <Route path="/blog/:slug" element={<BlogPost />} />
             <Route path="/privacy" element={<PrivacyPolicy />} />
             <Route path="/privacy-policy" element={<PrivacyPolicy />} />
             <Route path="/terms" element={<TermsAndConditions />} />

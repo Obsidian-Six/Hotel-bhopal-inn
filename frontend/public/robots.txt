@@ -11,3 +11,4 @@ Disallow: /api/
 Disallow: /app.html
 
 Sitemap: https://hotelbhopalinn.com/sitemap.xml
+Sitemap: https://hotelbhopalinn.com/sitemap-blog.xml
