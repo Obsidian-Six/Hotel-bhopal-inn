@@ -6,6 +6,7 @@ Disallow: /admin-login
 Disallow: /super-admin-login
 Disallow: /my-bookings
 Disallow: /booking/confirmed
+Disallow: /team
 Disallow: /api/
 Disallow: /app.html
 
