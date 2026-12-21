@@ -21,7 +21,7 @@ const ld = (data) => `<script type="application/ld+json" data-page="1">${JSON.st
 
 const NAV = [
   ['/', 'Home'], ['/rooms', 'Rooms'], ['/booking', 'Book your stay'], ['/banquet', 'Birthday decoration & celebrations'],
-  ['/menu', 'Food menu'], ['/offers', 'Offers'], ['/gallery', 'Gallery'], ['/about', 'About us'], ['/contact', 'Contact'], ['/faq', 'FAQ'],
+  ['/menu', 'Food menu'], ['/offers', 'Offers'], ['/gallery', 'Gallery'], ['/about', 'About us'], ['/contact', 'Contact'], ['/blog', 'Bhopal guide & blog'], ['/faq', 'FAQ'],
 ];
 
 const head = ({ title, description, path, image, noindex, schema, preload }) => {
@@ -63,7 +63,7 @@ const body = (p) => {
   return `${COVER}<div class="seo-page">
 <header><a href="/"><strong>${esc(HOTEL.name)}</strong></a></header>
 <nav aria-label="Main"><ul>${NAV.map(([href, label]) => `<li><a href="${href}">${esc(label)}</a></li>`).join('')}</ul></nav>
-<main><h1>${esc(p.h1 || p.title)}</h1>${p.intro ? `<p>${esc(p.intro)}</p>` : ''}${room}${faqs}</main>
+<main>${p.mainHtml ?? `<h1>${esc(p.h1 || p.title)}</h1>${p.intro ? `<p>${esc(p.intro)}</p>` : ''}${room}${faqs}`}</main>
 <footer><p>${esc(HOTEL.name)}, ${esc(HOTEL.address.street)}, ${esc(HOTEL.address.city)}, ${esc(HOTEL.address.region)} ${esc(HOTEL.address.postalCode)}. Rooms: <a href="tel:${HOTEL.phone}">${esc(HOTEL.phoneLabel)}</a>. Banquet &amp; events: <a href="tel:${HOTEL.phone2}">${esc(HOTEL.phone2Label)}</a>. <a href="mailto:${HOTEL.email}">${esc(HOTEL.email)}</a></p></footer>
 </div>`;
 };
@@ -102,6 +102,11 @@ write('404.html', render(head({
   title: `Page not found | ${HOTEL.name}`, description: 'This page could not be found.', path: '/404', noindex: true,
 }), body({ h1: 'Sorry, we could not find that page', intro: 'It may have moved. Try one of the pages below.' })));
 
+// Blog: the backend fills in each article's head and text (see backend/routes/blogSeoRoutes.js),
+// so new articles go live without a rebuild. It reads this frame and the hotel's structured data.
+write('blog-shell.html', shell.replace('<!--seo:body-->', body({ mainHtml: '<!--blog:main-->' })));
+write('seo-site.json', JSON.stringify({ hotelSchema: hotelSchema() }));
+
 // Sitemap
 const today = new Date().toISOString().slice(0, 10);
 const img = (p) => (p.image ? `<image:image><image:loc>${esc(abs(p.image))}</image:loc></image:image>` : '');
@@ -112,4 +117,4 @@ ${PAGES.map((p) => `  <url><loc>${esc(`${HOTEL.url}${p.path}`)}</loc><lastmod>${
 `;
 write('sitemap.xml', sitemap);
 
-console.log(`SEO: wrote ${PAGES.length} pages, app.html, 404.html and sitemap.xml`);
+console.log(`SEO: wrote ${PAGES.length} pages, app.html, 404.html, blog-shell.html and sitemap.xml`);

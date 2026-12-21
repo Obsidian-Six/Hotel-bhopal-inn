@@ -5,7 +5,7 @@ const BLOCK = [
     [/^\/api\/bookings\/phonepe/, 'Online payment is turned off in the demo.'],
     [/^\/api\/paytm\/(sync|webhook|keys|scan-inbox)/, 'Paytm is not connected in the demo.'],
     [/^\/api\/pricing\/(key|run|listing)/, 'Reading platform prices is turned off in the demo. You can still type platform prices by hand.'],
-    [/^\/api\/(hero-images|event-gallery|testimonials|reels|posts|offers|newsletter|banquet)\b/, 'Website content editing is turned off in the demo.']
+    [/^\/api\/(hero-images|event-gallery|testimonials|reels|posts|offers|newsletter|banquet|blog)\b/, 'Website content editing is turned off in the demo.']
 ];
 
 module.exports = function demoMode(req, res, next) {

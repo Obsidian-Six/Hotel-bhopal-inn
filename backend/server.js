@@ -78,7 +78,10 @@ if (!fs.existsSync('./uploads')) {
 const MONGO_URI = process.env.MONGO_URI;
 
 mongoose.connect(MONGO_URI)
-    .then(() => console.log('MongoDB Connected'))
+    .then(() => {
+        console.log('MongoDB Connected');
+        require('./utils/blogSeed')().catch((e) => console.error('[blog] seed failed', e.message));
+    })
     .catch(err => console.log('MongoDB Connection Error:', err));
 
 // Routes
@@ -131,6 +134,9 @@ app.use('/api/room-service', roomServiceRoutes);
 app.use('/api/pricing', pricingRoutes);
 app.use('/api/team', require('./routes/teamRoutes'));
 app.use('/api/ops', require('./routes/opsRoutes'));
+app.use('/api/blog', require('./routes/blogRoutes'));
+// Ready-made HTML for /blog pages and the blog sitemap (nginx sends those addresses here)
+app.use('/seo', require('./routes/blogSeoRoutes'));
 
 // Serve frontend static build if available
 const frontendDistPath = path.join(__dirname, '../frontend/dist');
