@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import config from '../../config';
 import { AlertTriangle, Phone, Plus, X, CheckCircle2, Star, Clock } from 'lucide-react';
+import ReviewStaffPanel, { Penalties } from './ReviewStaffPanel';
 
 // Guest Reviews: negative OTA reviews come first in red with a 24-hour action tracker.
 const API = config.API_URL;
@@ -18,7 +19,7 @@ const STEPS = [
 ];
 const STATUS_CLS = { Open: 'bg-rose-600 text-white', Called: 'bg-amber-500 text-slate-900', Fixing: 'bg-amber-500 text-slate-900', Replied: 'bg-sky-600 text-white', Closed: 'bg-emerald-600 text-white' };
 
-const ReviewCard = ({ r, onChanged }) => {
+const ReviewCard = ({ r, onChanged, isSuperAdmin }) => {
   const [step, setStep] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -48,7 +49,7 @@ const ReviewCard = ({ r, onChanged }) => {
             {overdue && <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-rose-900 text-white">Overdue {Math.abs(left)}h</span>}
             {open && !overdue && left !== null && <span className="text-[10px] font-bold text-rose-700 flex items-center gap-1"><Clock size={12} />{left}h left to act</span>}
           </div>
-          <p className="font-black text-[#1A2B48] mt-1">{r.guestName || 'Guest'}{b?.roomUnit?.roomNumber ? ` · Room ${b.roomUnit.roomNumber}` : ''}</p>
+          <p className="font-black text-[#1A2B48] mt-1">{r.guestName || 'Guest'}{(b?.roomUnit?.roomNumber || r.room) ? ` · Room ${b?.roomUnit?.roomNumber || r.room}` : ''}</p>
           <p className="text-[11px] text-slate-500">{fmt(r.reviewDate)}{b ? ` · stayed ${new Date(b.checkInDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} → ${new Date(b.checkOutDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}` : ' · booking not matched'}{r.manual ? ` · added by ${r.addedBy || 'staff'}` : ''}</p>
         </div>
         {phone && <a href={`tel:${phone}`} className="bg-emerald-600 text-white px-4 py-2.5 rounded-lg font-black text-xs uppercase flex items-center gap-2"><Phone size={14} />Call {phone}</a>}
@@ -79,6 +80,7 @@ const ReviewCard = ({ r, onChanged }) => {
           {err && <p className="text-xs font-bold text-rose-600 mt-1">{err}</p>}
         </div>
       )}
+      {isSuperAdmin && r.negative && <ReviewStaffPanel r={r} onChanged={onChanged} />}
       <button type="button" onClick={toggleNeg} className="mt-2 text-[10px] font-bold uppercase text-slate-400 underline">{r.negative ? 'Not a negative review' : 'Mark as negative'}</button>
     </div>
   );
@@ -112,13 +114,13 @@ const AddReview = ({ onClose, onSaved }) => {
   );
 };
 
-const GuestReviews = () => {
+const GuestReviews = ({ isSuperAdmin = false }) => {
   const [filter, setFilter] = useState('open');
   const [list, setList] = useState([]);
   const [sum, setSum] = useState(null);
   const [adding, setAdding] = useState(false);
   const load = () => {
-    axios.get(`${API}/api/guest-reviews?filter=${filter}`).then(r => setList(Array.isArray(r.data) ? r.data : [])).catch(() => setList([]));
+    if (filter !== 'staff') axios.get(`${API}/api/guest-reviews?filter=${filter}`).then(r => setList(Array.isArray(r.data) ? r.data : [])).catch(() => setList([]));
     axios.get(`${API}/api/guest-reviews/summary`).then(r => setSum(r.data)).catch(() => {});
   };
   useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, [filter]);
@@ -134,9 +136,9 @@ const GuestReviews = () => {
           <div><p className="font-black text-lg">{sum.openNegative} negative review{sum.openNegative > 1 ? 's' : ''} need action</p><p className="text-sm opacity-90">{sum.overdue ? `${sum.overdue} past the 24-hour limit. ` : ''}Call the guest, record what happened, fix it, then reply on the platform.</p></div>
         </div>
       ) : sum && <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg p-3 font-bold text-sm flex items-center gap-2"><CheckCircle2 size={18} />No open negative reviews.</div>}
-      <div className="flex flex-wrap gap-2">{tab('open', 'Needs action')}{tab('negative', 'All negative')}{tab('positive', 'Positive')}{tab('all', 'All')}</div>
+      <div className="flex flex-wrap gap-2">{tab('open', 'Needs action')}{tab('negative', 'All negative')}{tab('positive', 'Positive')}{tab('all', 'All')}{isSuperAdmin && tab('staff', 'Staff penalties')}</div>
       <div className="space-y-3">
-        {list.length === 0 ? <p className="text-sm text-slate-400">Nothing here.</p> : list.map(r => <ReviewCard key={r._id} r={r} onChanged={load} />)}
+        {filter === 'staff' ? <Penalties /> : list.length === 0 ? <p className="text-sm text-slate-400">Nothing here.</p> : list.map(r => <ReviewCard key={r._id} r={r} onChanged={load} isSuperAdmin={isSuperAdmin} />)}
       </div>
       {adding && <AddReview onClose={() => setAdding(false)} onSaved={() => { setAdding(false); load(); }} />}
     </div>

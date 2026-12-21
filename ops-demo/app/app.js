@@ -495,6 +495,11 @@ function analyze(day) {
   }
 
   for (const f of teamFlags(S.team, day.date)) flags.push({ ...f, team: true });
+  // Open negative guest reviews from the hotel CMS (Super Admin → Guest Reviews has the full details and penalties)
+  if (cms && Array.isArray(cms.reviews)) for (const r of cms.reviews) {
+    flags.push({ lvl: 'red', urgent: true, title: `Bad review on ${r.platform}${r.rating ? ` (${r.rating}/${r.outOf || 5})` : ''}${r.room ? ` · Room ${r.room}` : ''}`,
+      detail: `${r.categories && r.categories.length ? r.categories.join(', ') : 'Complaint'} → ${r.staff && r.staff.length ? r.staff.join(', ') : 'see who was on duty in Super Admin → Guest Reviews'}${r.overdue ? ' · not handled for 24 h' : ''}` });
+  }
   flags.sort((a, b) => (a.lvl === b.lvl ? 0 : a.lvl === 'red' ? -1 : 1));
   const att = staff.map(st => {
     const ss = subsOf(latest, st.id), s = ss[ss.length - 1], ov = (day.attendance || {})[st.id] || '';
@@ -565,8 +570,8 @@ function myRecordHtml() {
     <p class="muted sm">${fines ? 'Fines are cut from salary.' : warns ? 'One more cleaning or washroom complaint means a ' + inr(S.cfg.penalty_amount || 500) + ' fine.' : 'No complaints. Keep it up!'}</p>
     ${mine.slice().reverse().map(c => complaintCard(c, acts, false)).join('')}</section>`;
 }
-// PIN login: updates carry the login (profile) name, no person's name is asked (staff change often).
-function personalLogin() { return !!(S.me && S.me.role !== 'team'); }
+// The owner's login fills under its own name; every staff login asks who is filling (the name is remembered on the phone).
+function personalLogin() { return !!(S.me && S.me.role === 'admin'); }
 function teamCardHtml() {
   const cats = { receptionist: S.me.shift === 'Night' ? 'Room status, food bills, problems' : 'Front desk updates, food bills, daily paper', supervisor: 'Round check with photos, problems, daily paper', housekeeping: 'Room status with photos, daily paper', kitchen: 'Food bills and closing', manager: 'All sections' }[S.me.role] || 'Shift updates';
   return `<section class="card hero due"><div class="eyebrow">Shift updates</div><div class="big">📋 Send your updates</div><div class="muted">${cats}. The owner sees each one with your name and time.</div>
@@ -1124,7 +1129,7 @@ const FOOD_PAY = ['Added to room bill', 'Cash', 'UPI', 'Card', 'Not paid yet', '
 const TEAM_FORMS = {
   rooms: { cat: 'housekeeping', title: 'Room status update', photo: { l: 'Photos of rooms you cleaned (bed, bathroom)', min: 1, max: 6 }, fields: [
     { k: 'rooms', l: 'Status of every room right now', t: 'rooms', hint: 'Tap a room to change: Clean → Occupied → Dirty → Maintenance.' },
-    { k: 'cleaned', l: 'Rooms you cleaned since the last update', t: 'textline', opt: true, hint: 'Room numbers, e.g. 103, 204' },
+    { k: 'cleaned', l: 'Rooms YOU cleaned since the last update', t: 'textline', hint: 'Room numbers, e.g. 103, 204. Write 0 if none. Guest reviews are matched to this.' },
     { k: 'tank_level', l: 'Water tank level', t: 'select', opts: LEVELS },
     { k: 'hotwater', l: 'Hot water working in all rooms?', t: 'yesno' },
     { k: 'linen', l: 'Linen sets changed since the last update', t: 'num', opt: true },

@@ -356,6 +356,7 @@ case 'cms':
     $units = $isToday ? $get('/api/inventory/units') : null;
     $fd = $isToday ? $get('/api/bookings/front-desk/stats') : null;
     $stockItems = $isToday ? $get('/api/stock') : null;
+    $revSum = $isToday ? $get('/api/guest-reviews/summary') : null;
     $inv = $isToday ? $get('/api/bookings/front-desk/ops-inventory?days=7') : null;
     $lowStock = null;
     if (is_array($stockItems)) {
@@ -421,6 +422,11 @@ case 'cms':
         'live' => is_array($fd) ? ['checkIns' => $fd['checkIns'] ?? null, 'checkOuts' => $fd['checkOuts'] ?? null,
             'inHouse' => $fd['inHouse'] ?? null, 'available' => $fd['available'] ?? null] : null,
         'lowStock' => $lowStock,
+        // Open negative guest reviews (no guest phone numbers): platform, score, room, what went wrong, who is responsible
+        'reviews' => is_array($revSum) ? array_map(fn($r) => ['platform' => (string)($r['platform'] ?? ''), 'rating' => $r['rating'] ?? null, 'outOf' => $r['outOf'] ?? null,
+            'room' => (string)($r['room'] ?? ''), 'categories' => array_values((array)($r['categories'] ?? [])),
+            'staff' => array_values(array_map(fn($x) => (string)($x['name'] ?? '') . ' (' . (string)($x['roleLabel'] ?? '') . ')', (array)($r['responsible'] ?? []))),
+            'overdue' => !empty($r['dueAt']) && strtotime((string)$r['dueAt']) < time()], (array)($revSum['items'] ?? [])) : null,
         'readAt' => date('c'),
     ]]);
 
@@ -622,7 +628,7 @@ case 'team_add':
     $date = valid_date($b['date'] ?? '');
     if ($date > date('Y-m-d', strtotime('+1 day')) || $date < date('Y-m-d', strtotime('-3 days'))) fail('Date must be within the last 3 days');
     $by = clean_name($b['by_name'] ?? '');
-    if ($m['role'] !== 'team') $by = $m['name']; // PIN login: the update carries the login (profile) name
+    if ($m['role'] !== 'team' && mb_strlen($by) < 2) $by = $m['name']; // PIN login: staff choose their own name on the phone
     if (mb_strlen($by) < 2) fail('Write your name');
     $d = is_array($b['data'] ?? null) ? $b['data'] : [];
     $created = client_time($b['created_at'] ?? '');
@@ -683,6 +689,69 @@ case 'team_add':
     db()->prepare('INSERT INTO team_updates(client_id, category, kind, date, by_name, data, photos, created_at, received_at) VALUES(?,?,?,?,?,?,?,?,?)')
         ->execute([$cid, $cat, $kind, $date, $by, $data, json_encode($photos), $created, date('c')]);
     out(['ok' => true, 'id' => (int)db()->lastInsertId()] + ($cmsRes ?? []));
+
+case 'review_trace':
+    // For the hotel CMS (Super Admin → reviews): who cleaned, inspected and was on duty for one room
+    // over a guest's stay. Only with the shared Daily Ops key (cms_key), read-only.
+    $key = (string)($cfg['cms_key'] ?? '');
+    $sent = (string)($_SERVER['HTTP_X_INTEGRATION_KEY'] ?? '');
+    if (strlen($key) < 24 || !hash_equals($key, $sent)) fail('Not allowed', 403);
+    $room = (string)($_GET['room'] ?? '');
+    $from = valid_date($_GET['from'] ?? '');
+    $to = valid_date($_GET['to'] ?? $from);
+    if ($to < $from) $to = $from;
+    if ((strtotime($to) - strtotime($from)) > 31 * 86400) $to = date('Y-m-d', strtotime($from . ' +31 days'));
+    $start = date('Y-m-d', strtotime($from . ' -1 day'));   // the room is usually cleaned the day before check-in
+    $hasRoom = function ($list) use ($room): bool {
+        if ($room === '') return false;
+        if (is_array($list)) return in_array($room, array_map('strval', $list), true);
+        return in_array($room, preg_split('/[^0-9A-Za-z]+/', (string)$list) ?: [], true);
+    };
+    $ev = [];
+    $st = db()->prepare("SELECT * FROM team_updates WHERE date BETWEEN ? AND ? ORDER BY created_at");
+    $st->execute([$start, $to]);
+    foreach ($st->fetchAll() as $r) {
+        $d = json_decode($r['data'], true) ?: [];
+        $base = ['date' => $r['date'], 'at' => $r['created_at'], 'by' => $r['by_name'], 'photos' => count(json_decode($r['photos'], true) ?: [])];
+        if ($r['kind'] === 'rooms') {
+            $cleaned = $hasRoom($d['cleaned'] ?? '');
+            $status = (string)(($d['rooms'] ?? [])[$room] ?? '');
+            if ($cleaned || $status === 'clean') $ev[] = $base + ['role' => 'housekeeping', 'what' => $cleaned ? "Cleaned room $room" : "Marked room $room clean", 'room' => true];
+        } elseif ($r['kind'] === 'round') {
+            if ($hasRoom($d['checked'] ?? '')) $ev[] = $base + ['role' => 'supervisor', 'what' => $hasRoom($d['failed'] ?? '') ? "Inspected room $room: NOT OK" : "Inspected room $room: OK", 'room' => true];
+            else $ev[] = $base + ['role' => 'supervisor', 'what' => 'Supervisor round', 'room' => false];
+        } elseif ($r['kind'] === 'sheet') {
+            if ($r['category'] === 'housekeeping') {
+                $ev[] = $base + ['role' => 'housekeeping', 'what' => 'Housekeeping daily paper' . ($hasRoom($d['rooms_cleaned'] ?? '') ? ", cleaned room $room" : '') . (!empty($d['staff_names']) ? ' · staff: ' . mb_substr((string)$d['staff_names'], 0, 80) : ''), 'room' => $hasRoom($d['rooms_cleaned'] ?? '')];
+            } elseif ($r['category'] === 'supervisor') {
+                $rc = (string)(($d['roomcheck'] ?? [])[$room] ?? '');
+                $ev[] = $base + ['role' => 'supervisor', 'what' => 'Supervisor daily paper' . ($rc ? ", room $room: " . ($rc === 'ok' ? 'OK' : 'Issue') : ''), 'room' => $rc !== ''];
+            } else {
+                $ev[] = $base + ['role' => 'front_desk', 'what' => ($r['category'] === 'fd_am' ? 'Morning' : '12–10 PM') . ' front desk daily paper', 'room' => false];
+            }
+        } elseif ($r['kind'] === 'desk') {
+            $ev[] = $base + ['role' => 'front_desk', 'what' => 'Front desk update', 'room' => false];
+        }
+    }
+    // Older end-of-day reports filled from the role logins
+    $st = db()->prepare("SELECT * FROM submissions WHERE date BETWEEN ? AND ? ORDER BY created_at");
+    $st->execute([$start, $to]);
+    $names = []; foreach ($cfg['staff'] as $x) $names[$x['id']] = $x['name'];
+    foreach ($st->fetchAll() as $r) {
+        $d = json_decode($r['data'], true) ?: [];
+        $who = trim((string)($d['staff_names'] ?? $d['duty_name'] ?? '')) ?: ($names[$r['staff_id']] ?? $r['staff_id']);
+        $base = ['date' => $r['date'], 'at' => $r['created_at'], 'by' => mb_substr($who, 0, 80), 'photos' => count(json_decode($r['photos'], true) ?: [])];
+        if ($r['role'] === 'housekeeping') $ev[] = $base + ['role' => 'housekeeping', 'what' => 'Housekeeping end-of-day report' . ((($d['rooms'] ?? [])[$room] ?? '') === 'clean' ? ", room $room clean" : ''), 'room' => (($d['rooms'] ?? [])[$room] ?? '') === 'clean'];
+        elseif ($r['role'] === 'supervisor') $ev[] = $base + ['role' => 'supervisor', 'what' => 'Supervisor end-of-day report' . ($hasRoom($d['failed'] ?? '') ? ", room $room failed inspection" : ''), 'room' => $hasRoom($d['failed'] ?? '')];
+        elseif ($r['role'] === 'receptionist') $ev[] = $base + ['role' => 'front_desk', 'what' => 'Reception ' . strtolower((string)($d['shift'] ?? '')) . ' shift report', 'room' => false];
+    }
+    // Problems reported for that room during the stay
+    $st = db()->prepare("SELECT * FROM team_issues WHERE room = ? AND date BETWEEN ? AND ? ORDER BY created_at");
+    $st->execute([$room, $start, $to]);
+    foreach ($st->fetchAll() as $r) $ev[] = ['date' => $r['date'], 'at' => $r['created_at'], 'by' => $r['by_name'], 'photos' => count(json_decode($r['photos'], true) ?: []),
+        'role' => 'problem', 'what' => $r['type'] . ': ' . mb_substr((string)$r['details'], 0, 120) . ($r['status'] === 'fixed' ? ' (fixed by ' . $r['fixed_by'] . ')' : ' (still open)'), 'room' => true];
+    usort($ev, fn($a, $b) => strcmp($a['at'], $b['at']));
+    out(['room' => $room, 'from' => $start, 'to' => $to, 'events' => $ev]);
 
 case 'book_types':
     need_admin();
