@@ -17,8 +17,12 @@ const ChangePassword = ({ onClose }) => {
     if (!match) return setMsg({ bad: true, t: 'The two new passwords do not match.' });
     setBusy(true); setMsg(null);
     try {
-      await axios.post(`${config.API_URL}/api/auth/change-password`, { currentPassword: f.current, newPassword: f.next });
-      setMsg({ bad: false, t: 'Password changed. Use the new password next time you log in.' });
+      const res = await axios.post(`${config.API_URL}/api/auth/change-password`, { currentPassword: f.current, newPassword: f.next });
+      if (res.data && res.data.token) {
+        localStorage.setItem('token', res.data.token);
+        axios.defaults.headers.common['Authorization'] = `Bearer ${res.data.token}`;
+      }
+      setMsg({ bad: false, t: 'Password changed. Everyone else logged in with the old password is now logged out.' });
       setF({ current: '', next: '', confirm: '' });
     } catch (err) {
       setMsg({ bad: true, t: err.response?.data?.message || 'Could not change the password.' });
