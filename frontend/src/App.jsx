@@ -26,6 +26,8 @@ const TermsAndConditions = lazy(() => import('@/pages/TermsAndConditions'))
 const RefundPolicy = lazy(() => import('@/pages/RefundPolicy'))
 const DemoStart = lazy(() => import('@/pages/DemoStart'))
 const NotFound = lazy(() => import('@/pages/NotFound'))
+const TeamStaff = lazy(() => import('@/pages/TeamStaff'))
+const TeamPrint = lazy(() => import('@/pages/TeamPrint'))
 import { IS_DEMO } from '@/lib/demo'
 import WhatsAppFloat from '@/components/layout/WhatsAppFloat'
 
@@ -102,6 +104,8 @@ function App() {
             <Route path="/refund" element={<RefundPolicy />} />
             <Route path="/refund-policy" element={<RefundPolicy />} />
             
+            <Route path="/team" element={<TeamStaff />} />
+            <Route path="/team/print" element={<TeamPrint />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
           <WhatsAppFloat />

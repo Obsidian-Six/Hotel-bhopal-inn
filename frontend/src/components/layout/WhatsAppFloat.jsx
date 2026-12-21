@@ -5,7 +5,7 @@ const WhatsAppFloat = () => {
     const phoneNumber = "916267276957"; // Use the first number from the top bar
     const { pathname } = useLocation();
     // Guests only: hide on staff / admin screens, where it covers buttons on phones
-    if (/^\/(admin|super-admin|superadmin|reception)/.test(pathname)) return null;
+    if (/^\/(admin|super-admin|superadmin|reception|team)/.test(pathname)) return null;
     // The booking steps have their own WhatsApp links, and the button would cover the form on phones.
     if (pathname.startsWith("/booking")) return null;
 
