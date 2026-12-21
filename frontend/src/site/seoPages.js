@@ -205,4 +205,4 @@ export const seoFor = (path) => {
 };
 
 // Pages that work but should never be in search results (private or one-off).
-export const NOINDEX_PATHS = ['/my-bookings', '/booking/confirmed', '/admin', '/super-admin', '/admin-login', '/super-admin-login'];
+export const NOINDEX_PATHS = ['/my-bookings', '/booking/confirmed', '/admin', '/super-admin', '/admin-login', '/super-admin-login', '/team'];
