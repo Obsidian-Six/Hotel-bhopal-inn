@@ -104,7 +104,7 @@ const StaySearchBar = ({ stay, guests, onStayChange, onGuestsChange, onSearch })
               </div>
             </button>
           </PopoverTrigger>
-          <PopoverContent className="w-auto p-0 z-[300] font-body text-ink rounded-2xl" align="start">
+          <PopoverContent className="w-auto p-0 z-[300] font-body text-ink rounded-2xl bg-white border border-line shadow-2xl" align="start">
             <div className="px-4 pt-3 text-[13px] font-medium text-ink-soft">
               {waitingForCheckout ? 'Now pick your check-out date' : 'Pick your check-in date'}
             </div>
@@ -136,7 +136,7 @@ const StaySearchBar = ({ stay, guests, onStayChange, onGuestsChange, onSearch })
               <ChevronDown size={16} className="text-ink-soft" />
             </button>
           </PopoverTrigger>
-          <PopoverContent className="w-80 z-[300] p-5 font-body text-ink rounded-2xl" align="end">
+          <PopoverContent className="w-80 z-[300] p-5 font-body text-ink rounded-2xl bg-white border border-line shadow-2xl" align="end">
             <div className="divide-y divide-line">
               <Counter label="Adults" hint="Age 12+" value={guests.adults} min={1} max={MAX_ADULTS} onChange={(v) => onGuestsChange({ ...guests, adults: v })} />
               <Counter label="Children" hint="Age 5–11" value={guests.children} min={0} max={MAX_CHILDREN} onChange={(v) => onGuestsChange({ ...guests, children: v })} />
