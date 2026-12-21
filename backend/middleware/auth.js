@@ -13,21 +13,24 @@ const protect = async (req, res, next) => {
     ) {
         try {
             token = req.headers.authorization.split(' ')[1];
+            if (!token) return res.status(401).json({ message: 'Not authorized, no token' });
             const decoded = jwt.verify(token, JWT_SECRET);
             req.user = await User.findById(decoded.id).select('-password');
             if (!req.user) {
                 return res.status(401).json({ message: 'User no longer exists. Please log out and log in again.' });
             }
+            // Password changed after this login: every other phone / computer is logged out
+            if (req.user.passwordChangedAt && (decoded.iat || 0) < Math.floor(new Date(req.user.passwordChangedAt).getTime() / 1000)) {
+                return res.status(401).json({ message: 'Password was changed. Please log in again.' });
+            }
             next();
         } catch (error) {
-            console.error(error);
-            res.status(401).json({ message: 'Not authorized, token failed' });
+            return res.status(401).json({ message: 'Not authorized, token failed' });
         }
+        return;
     }
 
-    if (!token) {
-        res.status(401).json({ message: 'Not authorized, no token' });
-    }
+    return res.status(401).json({ message: 'Not authorized, no token' });
 };
 
 const admin = (req, res, next) => {

@@ -84,7 +84,9 @@ router.post('/change-password', protect, async (req, res) => {
         if (!ok) return res.status(400).json({ message: 'Current password is wrong' });
         user.password = newPassword;
         await user.save();
-        res.json({ message: 'Password changed' });
+        // All older logins stop working; this device gets a fresh login so it stays signed in
+        const token = jwt.sign({ id: user._id, role: user.role }, JWT_SECRET, { expiresIn: '30d' });
+        res.json({ message: 'Password changed', token });
     } catch (err) {
         res.status(500).json({ message: err.message });
     }
