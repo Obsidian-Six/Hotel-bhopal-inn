@@ -120,6 +120,24 @@ function need_team(): array {
     if ($m['role'] === 'admin') fail('Open the staff link to send updates', 403);
     return $m;
 }
+// Calls the hotel CMS write API (/api/ops/...) with the Daily Ops key. Returns [http code, decoded JSON or null].
+function cms_call(string $method, string $path, ?array $body = null, string $by = ''): array {
+    global $cfg;
+    $key = (string)($cfg['cms_key'] ?? '');
+    $base = rtrim((string)($cfg['cms_api_url'] ?? ''), '/');
+    if ($key === '' || $base === '' || !function_exists('curl_init')) return [0, null];
+    if ($body !== null) $body['by'] = $by;
+    $url = $base . $path . ($body === null && $by !== '' ? (strpos($path, '?') === false ? '?' : '&') . 'by=' . rawurlencode($by) : '');
+    $ch = curl_init($url);
+    $h = ['X-Integration-Key: ' . $key, 'Accept: application/json'];
+    $o = [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 25, CURLOPT_CUSTOMREQUEST => $method];
+    if ($body !== null) { $h[] = 'Content-Type: application/json'; $o[CURLOPT_POSTFIELDS] = json_encode($body, JSON_UNESCAPED_UNICODE); }
+    $o[CURLOPT_HTTPHEADER] = $h;
+    curl_setopt_array($ch, $o);
+    $res = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+    $j = $res === false ? null : json_decode((string)$res, true);
+    return [$res === false ? 0 : $code, is_array($j) ? $j : null];
+}
 function clean_name($v): string {
     $n = trim(preg_replace('/\s+/', ' ', (string)$v));
     return mb_substr($n, 0, 40);
@@ -604,7 +622,7 @@ case 'team_add':
     $date = valid_date($b['date'] ?? '');
     if ($date > date('Y-m-d', strtotime('+1 day')) || $date < date('Y-m-d', strtotime('-3 days'))) fail('Date must be within the last 3 days');
     $by = clean_name($b['by_name'] ?? '');
-    if ($m['role'] !== 'team') $by = $m['name'];
+    if ($m['role'] !== 'team' && (mb_strlen($by) < 2 || !in_array($m['id'], ['night', 'hk', 'kitchen'], true))) $by = $m['name'];
     if (mb_strlen($by) < 2) fail('Write your name');
     $d = is_array($b['data'] ?? null) ? $b['data'] : [];
     $created = client_time($b['created_at'] ?? '');
@@ -648,9 +666,57 @@ case 'team_add':
     $photos = save_photos((array)($b['photos'] ?? []), $date, 'team', 6);
     if (in_array($kind, ['rooms', 'round'], true) && !$photos) fail('Please add at least one photo');
     if (in_array($kind, ['sheet', 'food_close'], true) && !$photos) fail('Please add the photo of your filled paper');
+    // Room guest food bill: put it straight on the guest's room bill in the hotel CMS (KOT number comes back)
+    $cmsRes = null;
+    if ($kind === 'food_bill' && ($d['for'] ?? '') === 'Room guest' && !empty($cfg['cms_key'])
+        && in_array($d['payment'] ?? '', ['Added to room bill', 'Not paid yet', 'Cash', 'UPI', 'Card'], true)) {
+        [$code, $j] = cms_call('POST', '/api/ops/food-bill', ['room' => (string)$d['room'],
+            'items' => array_map(fn($i) => ['name' => $i['n'], 'qty' => $i['q'], 'rate' => $i['r']], $d['items']),
+            'notes' => ($d['bill_no'] ?? '') !== '' ? 'Paper bill ' . $d['bill_no'] : '',
+            'paidNow' => in_array($d['payment'], ['Cash', 'UPI', 'Card'], true) ? $d['payment'] : ''], $by);
+        if ($code === 200 && $j && !empty($j['kotNo'])) { $d['in_cms'] = 'yes'; $d['kot_no'] = (string)$j['kotNo']; if (empty($d['guest']) && !empty($j['guest'])) $d['guest'] = mb_substr((string)$j['guest'], 0, 60); }
+        elseif ($code === 200 && $j && !empty($j['noBooking'])) { $d['in_cms'] = 'no'; $d['no_booking'] = true; }
+        else $d['in_cms'] = 'no';
+        $cmsRes = ['kot_no' => $d['kot_no'] ?? '', 'no_booking' => !empty($d['no_booking']), 'cms_failed' => ($d['in_cms'] === 'no' && empty($d['no_booking']))];
+        $data = json_encode($d, JSON_UNESCAPED_UNICODE);
+    }
     db()->prepare('INSERT INTO team_updates(client_id, category, kind, date, by_name, data, photos, created_at, received_at) VALUES(?,?,?,?,?,?,?,?,?)')
         ->execute([$cid, $cat, $kind, $date, $by, $data, json_encode($photos), $created, date('c')]);
-    out(['ok' => true, 'id' => (int)db()->lastInsertId()]);
+    out(['ok' => true, 'id' => (int)db()->lastInsertId()] + ($cmsRes ?? []));
+
+case 'book_types':
+    need_admin();
+    if (empty($cfg['cms_key'])) fail('The hotel CMS is not linked');
+    [$code, $j] = cms_call('GET', '/api/ops/room-types');
+    if ($code !== 200 || !$j) fail('Could not read room types from the hotel CMS right now.', 502);
+    out(['types' => $j['types'] ?? []]);
+
+case 'book_new':
+    need_post();
+    $m = need_admin();
+    if (empty($cfg['cms_key'])) fail('The hotel CMS is not linked');
+    $b = body();
+    $rooms = [];
+    foreach (array_slice((array)($b['rooms'] ?? []), 0, 10) as $r) {
+        $c = (int)($r['count'] ?? 0); $t = preg_replace('/[^a-f0-9]/', '', (string)($r['type'] ?? ''));
+        if ($c > 0 && $t !== '') $rooms[] = ['type' => $t, 'count' => min(30, $c), 'rate' => max(0, (float)($r['rate'] ?? 0))];
+    }
+    if (!$rooms) fail('Add at least one room');
+    $req = ['name' => mb_substr(trim((string)($b['name'] ?? '')), 0, 80), 'phone' => (string)($b['phone'] ?? ''),
+        'adults' => (int)($b['adults'] ?? 2), 'checkIn' => valid_date($b['checkIn'] ?? ''), 'checkOut' => valid_date($b['checkOut'] ?? ''),
+        'rooms' => $rooms, 'source' => (string)($b['source'] ?? 'Direct'), 'plan' => (string)($b['plan'] ?? 'EP'),
+        'paid' => max(0, (float)($b['paid'] ?? 0)), 'mode' => (string)($b['mode'] ?? 'Cash'),
+        'note' => mb_substr(trim((string)($b['note'] ?? '')), 0, 500), 'force' => !empty($b['force'])];
+    if (mb_strlen($req['name']) < 2) fail('Write the guest name');
+    if ($req['checkOut'] <= $req['checkIn']) fail('Check-out must be after check-in');
+    if ($req['checkIn'] < date('Y-m-d')) fail('Check-in can not be in the past');
+    [$code, $j] = cms_call('POST', '/api/ops/advance-booking', $req, $m['name']);
+    if ($code === 409 && $j) out(['ok' => false, 'shortages' => $j['shortages'] ?? [], 'message' => $j['message'] ?? 'Not enough free rooms']);
+    if ($code !== 201 || !$j) fail(($j['message'] ?? '') ?: 'Could not save the booking in the hotel CMS right now.', $code >= 400 && $code < 500 ? 400 : 502);
+    $lead = null;
+    foreach (($j['bookings'] ?? []) as $bk) if (!empty($bk['groupLeader'])) $lead = $bk;
+    if (!$lead) $lead = ($j['bookings'] ?? [null])[0];
+    out(['ok' => true, 'rooms' => (int)($j['rooms'] ?? 0), 'total' => (float)($j['total'] ?? 0), 'ref' => $lead ? substr((string)$lead['_id'], -8) : '']);
 
 case 'team_day':
     need_login();

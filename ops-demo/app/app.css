@@ -319,3 +319,13 @@ tr.warn td { background: var(--amber-bg); }
   .pbox { height: 5.2mm; }
   @page { size: A4; margin: 9mm; }
 }
+
+/* Owner: advance booking */
+.book-bar { display: flex; justify-content: flex-end; margin: 4px 0 10px; }
+#bookForm .fld { display: block; margin: 0 0 14px; }
+#bookForm .fl { display: block; font-weight: 600; margin-bottom: 6px; }
+#bookForm .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#bookForm select.txt { background: #fff; }
+.book-row { display: grid; grid-template-columns: 1fr 64px 100px auto; gap: 6px; align-items: center; margin-bottom: 6px; }
+.book-row .txt { padding: 10px 8px; font-size: 16px; }
+.book-total { font-weight: 700; margin: 6px 0 12px; }

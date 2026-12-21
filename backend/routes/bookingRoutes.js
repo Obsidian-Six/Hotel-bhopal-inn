@@ -473,7 +473,7 @@ router.post('/walk-in', protect, admin, async (req, res) => {
 // POST: Group / multi-room advance booking (no room numbers until check-in)
 // Creates one booking per room. The whole bill and any advance payment go on
 // the first (leader) booking; the other rooms carry no balance of their own.
-router.post('/group', protect, admin, async (req, res) => {
+const createGroupBooking = async (req, res) => {
     try {
         const {
             groupName, guestDetails, checkInDate, checkOutDate, rooms,
@@ -638,7 +638,8 @@ router.post('/group', protect, admin, async (req, res) => {
     } catch (err) {
         res.status(400).json({ message: err.message });
     }
-});
+};
+router.post('/group', protect, admin, createGroupBooking);
 
 // POST: Check-In Guest
 // No-show: the guest never arrived. The booking is closed as Cancelled with a No-show mark and kept
@@ -1815,4 +1816,5 @@ router.post('/:id/change-type', protect, admin, async (req, res) => {
 });
 
 module.exports = router;
+module.exports.createGroupBooking = createGroupBooking;
 

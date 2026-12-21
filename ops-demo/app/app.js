@@ -179,6 +179,8 @@ const ServerAPI = {
   teamLink: () => call('team_link'),
   teamLinkNew: () => call('team_link_new', { method: 'POST' }),
   teamMenu: () => call('team_menu'),
+  bookTypes: () => call('book_types'),
+  bookNew: b => call('book_new', { method: 'POST', body: b }),
 };
 const API = DEMO ? window.DemoAPI : ServerAPI;
 
@@ -563,6 +565,13 @@ function myRecordHtml() {
     <p class="muted sm">${fines ? 'Fines are cut from salary.' : warns ? 'One more cleaning or washroom complaint means a ' + inr(S.cfg.penalty_amount || 500) + ' fine.' : 'No complaints. Keep it up!'}</p>
     ${mine.slice().reverse().map(c => complaintCard(c, acts, false)).join('')}</section>`;
 }
+// A PIN login that belongs to one person: their name goes on every update. Shared logins (night desk, housekeeping, kitchen) ask for a name.
+function personalLogin() { return !!(S.me && S.me.role !== 'team' && !['night', 'hk', 'kitchen'].includes(S.me.id)); }
+function teamCardHtml() {
+  const cats = { receptionist: S.me.shift === 'Night' ? 'Room status, food bills, problems' : 'Front desk updates, food bills, daily paper', supervisor: 'Round check with photos, problems, daily paper', housekeeping: 'Room status with photos, daily paper', kitchen: 'Food bills and closing', manager: 'All sections' }[S.me.role] || 'Shift updates';
+  return `<section class="card hero due"><div class="eyebrow">Shift updates</div><div class="big">📋 Send your updates</div><div class="muted">${cats}. The owner sees each one with your name and time.</div>
+    <button class="btn primary block lg" data-act="tgo">Open shift updates</button></section>`;
+}
 function renderStaffHome() {
   const t = today(), y = addDays(t, -1);
   const all = [...S.queue.filter(q => q.staff_id === S.me.id), ...S.mine.filter(m => !S.queue.some(q => q.client_id === m.client_id))]
@@ -588,11 +597,11 @@ function renderStaffHome() {
     const cards = only === 'Day' ? card(`Day shift · ${fmtDate(t)}`, 'Morning to 8 PM — submit by 8:00 PM', dd, t, 'Day', true)
       : only === 'Night' ? card(`Night shift · ${fmtDate(nightDate)} 8 PM → morning`, 'Submit when your night duty ends. Write your name in the form.', dn, nightDate, 'Night', true)
       : (dayFirst ? dayCard + nightCard : nightCard + dayCard);
-    app.innerHTML = `${header()}<main class="wrap narrow">${banner()}${cards}${compBtn}${recent}${installHint()}</main>`;
+    app.innerHTML = `${header()}<main class="wrap narrow">${banner()}${teamCardHtml()}${cards}${compBtn}${recent}${installHint()}</main>`;
     return;
   }
   const dt = doneOn(t), dy = doneOn(y);
-  app.innerHTML = `${header()}<main class="wrap narrow">${banner()}
+  app.innerHTML = `${header()}<main class="wrap narrow">${banner()}${teamCardHtml()}
     <section class="card hero ${dt ? 'ok' : 'due'}">
       <div class="eyebrow">${fmtDate(t)} · Today</div>
       ${dt ? `<div class="big">EOD submitted ✓</div><div class="muted">at ${fmtTime(dt.created_at)}${isQueued(dt) ? ' · saved on phone, waiting to upload' : ''}</div>`
@@ -629,7 +638,7 @@ function cashCheckHtml() {
   if (Math.abs(diff) <= S.cfg.money_tolerance) return `<span class="ok">✓ Drawer matches — should be ${inr(exp)}, counted ${inr(d.cash_closing)}</span>`;
   return `<span class="bad">Drawer ${diff < 0 ? 'SHORT' : 'extra'} by ${inr(Math.abs(diff))} — should be ${inr(exp)}. Count again before submitting.</span>`;
 }
-const fieldVisible = f => !f.show_if || S.form.data[f.show_if[0]] === f.show_if[1];
+const fieldVisible = f => !(f.no_cms && S.cfg && S.cfg.cms_enabled) && (!f.show_if || S.form.data[f.show_if[0]] === f.show_if[1]);
 function fieldHtml(f) {
   if (!fieldVisible(f)) return '';
   const secH = f.sec ? `<div class="sec-h">${esc(f.sec)}</div>` : '';
@@ -787,6 +796,7 @@ function renderDash() {
   }
   const lbl = S.date === t ? 'Today' : S.date === addDays(t, -1) ? 'Yesterday' : '';
   app.innerHTML = `${header()}<main class="wrap wide">${banner()}
+    ${S.cfg.cms_enabled ? '<div class="book-bar"><button class="btn primary" data-act="bnew">＋ Advance booking</button></div>' : ''}
     <div class="datebar"><button class="icon-btn" data-act="day" data-d="-1" aria-label="Previous day">‹</button>
       <label class="dt"><span class="dt-main">${fmtDate(S.date)}</span><span class="muted sm">${lbl || 'Change date'}</span><input type="date" data-datepick value="${S.date}" max="${t}"></label>
       <button class="icon-btn" data-act="day" data-d="1" ${S.date >= t ? 'disabled' : ''} aria-label="Next day">›</button>
@@ -1145,7 +1155,7 @@ const TEAM_FORMS = {
     { k: 'guest', l: 'Guest name', t: 'textline', opt: true },
     { k: 'items', l: 'Items', t: 'items' },
     { k: 'payment', l: 'Payment', t: 'select', opts: FOOD_PAY },
-    { k: 'in_cms', l: 'Also added in the hotel software (Guest Journey → Food bill)?', t: 'yesno', show_if: ['for', 'Room guest'] },
+    { k: 'in_cms', l: 'Also added in the hotel software (Guest Journey → Food bill)?', t: 'yesno', show_if: ['for', 'Room guest'], no_cms: true },
     { k: 'notes', l: 'Note', t: 'text', opt: true },
   ]},
   food_close: { cat: 'kitchen', title: 'Close food bills for the day', photo: { l: "Photo of today's paper bills / KOT book", min: 1, max: 4 }, fields: [
@@ -1381,7 +1391,7 @@ const pct = (a, b) => b ? Math.round(a * 100 / b) : null;
 function teamHeader() {
   return `<header class="top"><div class="top-l"><div class="brand">${esc(S.cfg.hotel_name)}</div>
     <div class="who">Team updates${S.teamName ? ' · ' + esc(S.teamName) : ''}${S.cfg.demo ? ' · <b>Demo</b>' : ''}</div></div>
-    <div class="top-r">${S.teamName ? `<button class="link-btn light" data-act="tname">Change name</button>` : ''}</div></header>`;
+    <div class="top-r">${S.teamName && !personalLogin() ? `<button class="link-btn light" data-act="tname">Change name</button>` : ''}${S.me && S.me.role !== 'team' && S.me.role !== 'admin' ? `<button class="link-btn light" data-act="tleave">‹ My reports</button>` : ''}</div></header>`;
 }
 function renderTeamName() {
   const people = Object.values(S.cfg.team_people || {}).flat();
@@ -1443,7 +1453,7 @@ function renderTeamHome() {
     <section class="card"><h2 class="h2">Today's updates</h2>
       ${feed.length ? `<ul class="plain">${feed.map(u => `<li class="row-between"><span>${CAT[u.category].icon} ${esc(teamTitle(u))}<div class="muted sm">${esc(u.by_name)}</div></span><span class="muted sm">${fmtTime(u.created_at)} ${u.queued ? '<span class="chip blue">Waiting to upload</span>' : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing yet today.</p>'}</section>
     ${installHint()}
-    <p class="center"><button class="link-btn" data-act="texit">Leave the team link on this phone</button></p></main>`;
+    <p class="center">${S.me.role === 'team' ? '<button class="link-btn" data-act="texit">Leave the team link on this phone</button>' : '<button class="link-btn" data-act="tleave">‹ Back to my reports</button>'}</p></main>`;
 }
 function teamTitle(u) {
   if (u.kind === 'food_bill') return `Food bill ${inr(u.data.total)}${u.data.room ? ' · Room ' + u.data.room : u.data.for ? ' · ' + u.data.for : ''}`;
@@ -1530,7 +1540,13 @@ async function submitTeamForm() {
   if (f.kind === 'food_bill') { data.items = (data.items || []).filter(i => String(i.n || '').trim() && num(i.q) > 0).map(i => ({ n: String(i.n).trim(), q: num(i.q), r: num(i.r) || 0 })); data.total = itemsTotal(data.items); if (data.for !== 'Room guest') { delete data.room; delete data.in_cms; } }
   const sub = { api: 'team', client_id: uuid(), category: f.cat, kind: f.kind, date: f.date, by_name: S.teamName, data, photos: f.photos, created_at: new Date().toISOString() };
   let msg;
-  try { await API.teamAdd(sub); msg = f.kind === 'issue' ? 'Problem reported. Thank you!' : 'Update sent. Thank you!'; }
+  try {
+    const r = await API.teamAdd(sub);
+    msg = f.kind === 'issue' ? 'Problem reported. Thank you!' : 'Update sent. Thank you!';
+    if (r && r.kot_no) msg = `Food bill added to Room ${data.room}'s bill (${r.kot_no}). Thank you!`;
+    else if (r && r.no_booking) msg = `Saved. No guest is checked in to Room ${data.room} in the hotel software, so tell the owner.`;
+    else if (r && r.cms_failed) msg = 'Saved here, but the hotel software did not answer. Add it in Guest Journey → Food bill.';
+  }
   catch (e) {
     if (e instanceof NetErr) { await Store.enqueue(sub); msg = 'Saved on this phone. It will upload when internet is back.'; }
     else { S.busy = false; render(); toast(e.message, true); if (e.status === 401) logoutLocal(); return; }
@@ -1712,13 +1728,112 @@ function renderPrint(which) {
 }
 
 // ================= routing + events =================
+// ---------- owner: advance booking (saved in the hotel CMS, same as Front Desk → Advance Booking) ----------
+const BOOK_SOURCES = ['Direct', 'Phone', 'WhatsApp', 'Walk-in', 'Agent / B2B', 'Corporate', 'Website'];
+const BOOK_PLANS = [['EP', 'Room only'], ['CP', 'With breakfast'], ['MAP', 'Breakfast + 1 meal'], ['AP', 'All meals']];
+const BOOK_MODES = ['Cash', 'UPI', 'Card', 'Bank Transfer'];
+async function openBook() {
+  const t = today();
+  S.book = { name: '', phone: '', adults: 2, checkIn: t, checkOut: addDays(t, 1), source: 'Direct', plan: 'EP', paid: '', mode: 'UPI', note: '',
+    rows: [{ type: '', count: 1, rate: '' }], types: S.bookTypes || null, err: '', busy: false, shortages: null, done: null };
+  S.view = 'book'; render(); window.scrollTo(0, 0);
+  if (!S.bookTypes) {
+    try { S.bookTypes = (await API.bookTypes()).types || []; } catch (e) { if (S.book) S.book.err = e.message; }
+    if (S.book) { S.book.types = S.bookTypes; render(); }
+  }
+}
+function bookNights() { const b = S.book; return Math.max(0, Math.round((new Date(b.checkOut) - new Date(b.checkIn)) / 86400000)); }
+function bookTotal() { const n = bookNights(); return S.book.rows.reduce((a, r) => a + (Number(r.count) || 0) * (Number(r.rate) || 0) * n, 0); }
+function bookInput(t) {
+  const b = S.book, k = t.dataset.bk;
+  if (t.dataset.i !== undefined) {
+    const r = b.rows[Number(t.dataset.i)];
+    r[k] = t.value;
+    if (k === 'type') { const ty = (b.types || []).find(x => x.id === t.value); r.rate = ty ? String(ty.price || '') : ''; render(); return; }
+  } else b[k] = t.value;
+  const tot = document.getElementById('bookTotal');
+  if (tot) tot.textContent = bookSummary();
+  if (['checkIn', 'checkOut', 'source', 'plan', 'mode'].includes(k)) render();
+}
+function bookSummary() {
+  const n = bookNights(), rooms = S.book.rows.reduce((a, r) => a + (r.type ? Number(r.count) || 0 : 0), 0), tot = bookTotal(), paid = Number(S.book.paid) || 0;
+  return `${rooms} room${rooms === 1 ? '' : 's'} × ${n} night${n === 1 ? '' : 's'} = ${inr(tot)}${paid ? ` · Advance ${inr(paid)} · Balance ${inr(Math.max(0, tot - paid))}` : ''}`;
+}
+function renderBook() {
+  const b = S.book;
+  if (!b) { S.view = 'dash'; return render(); }
+  const opt = (arr, v) => arr.map(o => Array.isArray(o) ? `<option value="${esc(o[0])}"${o[0] === v ? ' selected' : ''}>${esc(o[1])}</option>` : `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('');
+  if (b.done) {
+    const d = b.done;
+    app.innerHTML = `${header()}<main class="wrap narrow"><section class="card hero ok"><div class="eyebrow">Advance booking saved</div>
+      <div class="big">✓ ${esc(d.name)}</div><div class="muted">${fmtDate(d.checkIn)} → ${fmtDate(d.checkOut)} · ${d.rooms} room${d.rooms === 1 ? '' : 's'} · ${inr(d.total)}${d.paid ? ` · advance ${inr(d.paid)}` : ''}${d.ref ? ` · Ref ${esc(d.ref)}` : ''}</div>
+      <p class="sm">It is in the hotel software now: Front Desk → Upcoming. Room numbers are given at check-in.${d.paid ? ' The advance is counted in Finance today.' : ''}</p>
+      <button class="btn primary block" data-act="bshare">Send confirmation on WhatsApp</button>
+      <button class="btn block" data-act="bagain">Make another booking</button>
+      <button class="btn block" data-act="bclose">Back to dashboard</button></section></main>`;
+    return;
+  }
+  const types = b.types;
+  const rows = b.rows.map((r, i) => `<div class="book-row">
+      <select class="txt" data-bk="type" data-i="${i}" aria-label="Room type"><option value="">Room type…</option>${(types || []).map(t => `<option value="${esc(t.id)}"${t.id === r.type ? ' selected' : ''}>${esc(t.name)} (${t.units} rooms)</option>`).join('')}</select>
+      <input class="txt num" type="number" min="1" max="30" inputmode="numeric" data-bk="count" data-i="${i}" value="${esc(r.count)}" aria-label="How many rooms">
+      <input class="txt num" type="number" min="0" inputmode="decimal" data-bk="rate" data-i="${i}" value="${esc(r.rate)}" placeholder="₹ / night" aria-label="Rate per room per night">
+      ${b.rows.length > 1 ? `<button type="button" class="icon-btn" data-act="bdelrow" data-i="${i}" aria-label="Remove">✕</button>` : ''}</div>`).join('');
+  app.innerHTML = `${header()}<main class="wrap narrow">${banner()}
+    <button class="back" data-act="bclose">‹ Back</button>
+    <h1 class="h1">Advance booking</h1><p class="muted">Saved straight into the hotel software, the same as Front Desk → Advance Booking.</p>
+    ${b.err ? `<div class="card err">${esc(b.err)}</div>` : ''}
+    ${b.shortages ? `<div class="card err"><b>Not enough free rooms:</b><ul class="plain">${b.shortages.map(x => `<li>${esc(x)}</li>`).join('')}</ul><button type="button" class="btn" data-act="bforce">Book anyway</button></div>` : ''}
+    <form id="bookForm" class="card form">
+      <label class="fld"><span class="fl">Guest name</span><input class="txt" data-bk="name" value="${esc(b.name)}" maxlength="80" autocomplete="off" required></label>
+      <label class="fld"><span class="fl">Phone</span><input class="txt" data-bk="phone" type="tel" inputmode="tel" value="${esc(b.phone)}" maxlength="15" required></label>
+      <div class="two"><label class="fld"><span class="fl">Check-in</span><input class="txt" type="date" data-bk="checkIn" value="${b.checkIn}" min="${today()}"></label>
+        <label class="fld"><span class="fl">Check-out</span><input class="txt" type="date" data-bk="checkOut" value="${b.checkOut}" min="${addDays(b.checkIn, 1)}"></label></div>
+      <div class="fld"><span class="fl">Rooms (type, how many, rate per night)</span>${types ? rows : '<p class="muted">Loading room types…</p>'}
+        ${types && b.rows.length < 6 ? '<button type="button" class="link-btn" data-act="baddrow">+ Another room type</button>' : ''}</div>
+      <div class="two"><label class="fld"><span class="fl">Guests</span><input class="txt num" type="number" min="1" max="60" data-bk="adults" value="${esc(b.adults)}"></label>
+        <label class="fld"><span class="fl">Meals</span><select class="txt" data-bk="plan">${opt(BOOK_PLANS, b.plan)}</select></label></div>
+      <label class="fld"><span class="fl">Booked by / source</span><select class="txt" data-bk="source">${opt(BOOK_SOURCES, b.source)}</select></label>
+      <div class="two"><label class="fld"><span class="fl">Advance paid (₹)</span><input class="txt num" type="number" min="0" inputmode="decimal" data-bk="paid" value="${esc(b.paid)}" placeholder="0"></label>
+        <label class="fld"><span class="fl">Paid by</span><select class="txt" data-bk="mode">${opt(BOOK_MODES, b.mode)}</select></label></div>
+      <label class="fld"><span class="fl">Note (optional)</span><textarea class="txt" data-bk="note" rows="2" maxlength="500">${esc(b.note)}</textarea></label>
+      <p class="book-total" id="bookTotal">${bookSummary()}</p>
+      <button class="btn primary block lg" type="submit"${b.busy || !types ? ' disabled' : ''}>${b.busy ? 'Saving…' : 'Save booking'}</button>
+    </form></main>`;
+}
+async function submitBook(force) {
+  const b = S.book;
+  if (!b || b.busy) return;
+  const rows = b.rows.filter(r => r.type && Number(r.count) > 0);
+  b.err = '';
+  if (String(b.name).trim().length < 2) b.err = 'Write the guest name.';
+  else if (String(b.phone).replace(/\D/g, '').length < 10) b.err = 'Write a 10-digit phone number.';
+  else if (bookNights() < 1) b.err = 'Check-out must be after check-in.';
+  else if (!rows.length) b.err = 'Pick a room type and how many rooms.';
+  if (b.err) { render(); window.scrollTo(0, 0); return; }
+  b.busy = true; render();
+  try {
+    const r = await API.bookNew({ name: b.name, phone: b.phone, adults: Number(b.adults) || 2, checkIn: b.checkIn, checkOut: b.checkOut, source: b.source, plan: b.plan,
+      paid: Number(b.paid) || 0, mode: b.mode, note: b.note, force: !!force, rooms: rows.map(r => ({ type: r.type, count: Number(r.count), rate: Number(r.rate) || 0 })) });
+    b.busy = false;
+    if (!r.ok && r.shortages) { b.shortages = r.shortages; render(); window.scrollTo(0, 0); return; }
+    const paid = Number(b.paid) || 0;
+    const msg = `Hello ${b.name.trim().split(' ')[0]}, your booking at ${S.cfg.hotel_name} is confirmed.\nCheck-in: ${fmtDate(b.checkIn)}\nCheck-out: ${fmtDate(b.checkOut)}\nRooms: ${r.rooms}\nTotal: ${inr(r.total)}${paid ? `\nAdvance received: ${inr(paid)}\nBalance at check-in: ${inr(Math.max(0, r.total - paid))}` : ''}${r.ref ? `\nBooking ref: ${r.ref}` : ''}\nThank you!`;
+    b.done = { name: b.name.trim(), phone: b.phone, checkIn: b.checkIn, checkOut: b.checkOut, rooms: r.rooms, total: r.total, paid, ref: r.ref, msg };
+    b.shortages = null; render(); window.scrollTo(0, 0); toast('Booking saved');
+  } catch (e) {
+    b.busy = false; b.err = e instanceof NetErr ? 'No internet. The booking was not saved, try again.' : e.message; render(); window.scrollTo(0, 0);
+    if (e.status === 401) logoutLocal();
+  }
+}
 function render() {
   if (!S.cfg) return;
   if (!S.me) renderLogin();
   else if (S.view === 'tfix' && S.tfix) renderIssueFix();
-  else if (S.me.role === 'team') (S.view === 'tform' && S.form ? renderTeamForm : S.view === 'tcat' && S.tcat ? renderTeamCat : renderTeamHome)();
+  else if (S.me.role === 'team' || (S.inTeam && S.me.role !== 'admin')) (S.view === 'tform' && S.form ? renderTeamForm : S.view === 'tcat' && S.tcat ? renderTeamCat : renderTeamHome)();
   else if (S.view === 'complaint' && S.cform) renderComplaintForm();
   else if (S.me.role === 'admin' && S.view === 'team') renderTeamPage();
+  else if (S.me.role === 'admin' && S.view === 'book') renderBook();
   else if (S.me.role === 'admin') (S.view === 'month' ? renderMonth : renderDash)();
   else if (S.view === 'form' && S.form) renderForm();
   else renderStaffHome();
@@ -1732,7 +1847,7 @@ async function loadMine() {
     try { S.myComp = (await API.complaints()).complaints; } catch (e) {}
   }
 }
-function logoutLocal() { S.me = null; S.pick = null; S.view = 'home'; S.day = null; S.open = null; S.openTu = null; S.team = null; S.teamRange = null; S.teamKey = null; ls.del('me'); render(); }
+function logoutLocal() { S.inTeam = false; S.book = null; S.me = null; S.pick = null; S.view = 'home'; S.day = null; S.open = null; S.openTu = null; S.team = null; S.teamRange = null; S.teamKey = null; ls.del('me'); render(); }
 async function afterLogin() {
   ls.set('me', S.me);
   if (S.me.role === 'team') { S.view = 'home'; render(); await loadTeam(); render(); }
@@ -1778,6 +1893,20 @@ setInterval(() => {
 
 const ACT = {
   tpickname: t => setTeamName(t.dataset.v),
+  tgo: async () => {
+    S.inTeam = true; S.view = 'home'; S.form = null; S.tcat = null;
+    if (personalLogin()) S.teamName = S.me.name;
+    else if (S.teamName === S.me.name) S.teamName = '';
+    render(); window.scrollTo(0, 0); await loadTeam(); render();
+  },
+  tleave: async () => { S.inTeam = false; S.view = 'home'; S.form = null; S.tcat = null; render(); window.scrollTo(0, 0); await loadMine(); render(); },
+  bnew: () => openBook(),
+  bclose: () => { S.view = 'dash'; S.book = null; render(); },
+  baddrow: () => { if (S.book && S.book.rows.length < 6) { S.book.rows.push({ type: '', count: 1, rate: '' }); render(); } },
+  bdelrow: t => { if (S.book && S.book.rows.length > 1) { S.book.rows.splice(Number(t.dataset.i), 1); render(); } },
+  bforce: () => submitBook(true),
+  bagain: () => openBook(),
+  bshare: () => { const r = S.book && S.book.done; if (r) window.open('https://wa.me/' + (String(r.phone).replace(/\D/g, '').length === 10 ? '91' + String(r.phone).replace(/\D/g, '') : String(r.phone).replace(/\D/g, '')) + '?text=' + encodeURIComponent(r.msg), '_blank'); },
   tname: () => { S.teamName = ''; ls.del('teamName'); S.view = 'home'; S.form = null; render(); },
   tcat: t => { S.tcat = t.dataset.c; S.view = 'tcat'; render(); window.scrollTo(0, 0); },
   thome: () => { S.view = 'home'; S.tcat = null; render(); window.scrollTo(0, 0); },
@@ -1917,9 +2046,11 @@ app.addEventListener('submit', async e => {
     catch (err) { errEl.textContent = err instanceof NetErr ? 'No internet. You need internet to log in the first time.' : err.message; btn.disabled = false; }
   } else if (e.target.id === 'tnameForm') setTeamName(document.getElementById('tname').value);
   else if (e.target.id === 'eodForm') (S.form && S.form.team ? submitTeamForm() : submitForm());
+  else if (e.target.id === 'bookForm') submitBook(false);
 });
 app.addEventListener('input', e => {
   const t = e.target;
+  if (t.dataset.bk && S.book) { bookInput(t); return; }
   if (t.dataset.ck && S.cform) { S.cform[t.dataset.ck] = t.value; return; }
   if (t.dataset.fk && S.tfix) { S.tfix[t.dataset.fk] = t.value; return; }
   if (!S.form) return;

@@ -130,6 +130,7 @@ app.use('/api/paytm', paytmRoutes);
 app.use('/api/room-service', roomServiceRoutes);
 app.use('/api/pricing', pricingRoutes);
 app.use('/api/team', require('./routes/teamRoutes'));
+app.use('/api/ops', require('./routes/opsRoutes'));
 
 // Serve frontend static build if available
 const frontendDistPath = path.join(__dirname, '../frontend/dist');
