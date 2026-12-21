@@ -81,6 +81,11 @@ const saveReview = async (data, io, opts = {}) => {
         actions: negative && opts.oldNote ? [{ step: 'Closed', note: opts.oldNote, by: 'System' }] : [],
         dueAt: new Date(Date.now() + 24 * 3600000)
     });
+    // Negative review: find the room / stay and who was on duty (Daily Ops papers), in the background
+    if (negative && !opts.oldNote) {
+        const { traceReview } = require('./reviewBlame');
+        traceReview(rev).then(r => r.save()).catch(e => console.error('[reviews] staff trace failed', e.message));
+    }
     if (negative && !opts.quiet) await alertNegative(rev, io);
     else if (io) io.emit('review_new', { id: rev._id });
     return rev;

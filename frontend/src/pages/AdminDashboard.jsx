@@ -491,7 +491,7 @@ const AdminDashboard = ({ portalMode }) => {
           ) : activeTab === 'mail' && isSuperAdminView ? (
             <BookingEmailLink />
           ) : activeTab === 'greviews' ? (
-            <GuestReviews />
+            <GuestReviews isSuperAdmin={isSuperAdminView} />
           ) : activeTab === 'amendments' ? (
             <AmendmentsManagement isSuperAdmin={isSuperAdminView} />
           ) : activeTab === 'reels' ? (
