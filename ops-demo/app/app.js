@@ -565,8 +565,8 @@ function myRecordHtml() {
     <p class="muted sm">${fines ? 'Fines are cut from salary.' : warns ? 'One more cleaning or washroom complaint means a ' + inr(S.cfg.penalty_amount || 500) + ' fine.' : 'No complaints. Keep it up!'}</p>
     ${mine.slice().reverse().map(c => complaintCard(c, acts, false)).join('')}</section>`;
 }
-// A PIN login that belongs to one person: their name goes on every update. Shared logins (night desk, housekeeping, kitchen) ask for a name.
-function personalLogin() { return !!(S.me && S.me.role !== 'team' && !['night', 'hk', 'kitchen'].includes(S.me.id)); }
+// PIN login: updates carry the login (profile) name, no person's name is asked (staff change often).
+function personalLogin() { return !!(S.me && S.me.role !== 'team'); }
 function teamCardHtml() {
   const cats = { receptionist: S.me.shift === 'Night' ? 'Room status, food bills, problems' : 'Front desk updates, food bills, daily paper', supervisor: 'Round check with photos, problems, daily paper', housekeeping: 'Room status with photos, daily paper', kitchen: 'Food bills and closing', manager: 'All sections' }[S.me.role] || 'Shift updates';
   return `<section class="card hero due"><div class="eyebrow">Shift updates</div><div class="big">📋 Send your updates</div><div class="muted">${cats}. The owner sees each one with your name and time.</div>
@@ -593,7 +593,7 @@ function renderStaffHome() {
     const dayFirst = nowHr >= 14;
     const dayCard = card(`Day shift · ${fmtDate(t)}`, 'Morning to 8 PM — submit by 8:00 PM', dd, t, 'Day', dayFirst);
     const nightCard = card(`Night shift · ${fmtDate(nightDate)} 8 PM → morning`, 'Submit when your night duty ends', dn, nightDate, 'Night', !dayFirst);
-    const only = S.me.shift; // 'Day' = Vishal Singh's login, 'Night' = shared Night Desk login
+    const only = S.me.shift; // 'Day' = day reception login, 'Night' = night desk login
     const cards = only === 'Day' ? card(`Day shift · ${fmtDate(t)}`, 'Morning to 8 PM — submit by 8:00 PM', dd, t, 'Day', true)
       : only === 'Night' ? card(`Night shift · ${fmtDate(nightDate)} 8 PM → morning`, 'Submit when your night duty ends. Write your name in the form.', dn, nightDate, 'Night', true)
       : (dayFirst ? dayCard + nightCard : nightCard + dayCard);

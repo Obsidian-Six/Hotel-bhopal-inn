@@ -8,6 +8,6 @@ module.exports = {
     SCHEDULE: { fd_am: ['10:00', '13:00'], fd_pm: ['15:00', '19:00'], supervisor: ['11:00', '16:00', '20:00'], housekeeping: ['10:00', '13:00', '17:00'], kitchen: ['22:30'] },
     SHEET_DUE: { fd_am: '17:30', fd_pm: '22:00', supervisor: '20:30', housekeeping: '18:00' },
     GRACE_MIN: 45,
-    PEOPLE: { fd_am: ['Alfiya'], fd_pm: ['Vishal'], supervisor: ['Sanjit'], housekeeping: [], kitchen: [] },
+    PEOPLE: { fd_am: [], fd_pm: [], supervisor: [], housekeeping: [], kitchen: [] },
     MONEY_TOLERANCE: 100,
 };

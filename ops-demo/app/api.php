@@ -202,7 +202,7 @@ case 'config':
             is_array($cfg['team_sheet_due'] ?? null) ? $cfg['team_sheet_due'] : []),
         // Names shown as quick picks on the staff link (staff can still type any name). Change in config.php: 'team_people'.
         'team_people' => is_array($cfg['team_people'] ?? null) ? $cfg['team_people']
-            : ['fd_am' => ['Alfiya'], 'fd_pm' => ['Vishal'], 'supervisor' => ['Sanjit'], 'housekeeping' => [], 'kitchen' => []],
+            : ['fd_am' => [], 'fd_pm' => [], 'supervisor' => [], 'housekeeping' => [], 'kitchen' => []],
     ]]);
 
 case 'me':
@@ -622,7 +622,7 @@ case 'team_add':
     $date = valid_date($b['date'] ?? '');
     if ($date > date('Y-m-d', strtotime('+1 day')) || $date < date('Y-m-d', strtotime('-3 days'))) fail('Date must be within the last 3 days');
     $by = clean_name($b['by_name'] ?? '');
-    if ($m['role'] !== 'team' && (mb_strlen($by) < 2 || !in_array($m['id'], ['night', 'hk', 'kitchen'], true))) $by = $m['name'];
+    if ($m['role'] !== 'team') $by = $m['name']; // PIN login: the update carries the login (profile) name
     if (mb_strlen($by) < 2) fail('Write your name');
     $d = is_array($b['data'] ?? null) ? $b['data'] : [];
     $created = client_time($b['created_at'] ?? '');
