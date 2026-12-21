@@ -22,6 +22,7 @@ import PostManagement from '@/components/admin/PostManagement';
 import FrontDeskAnalytics from '@/components/admin/FrontDeskAnalytics';
 import AmendmentsManagement from '@/components/admin/AmendmentsManagement';
 import PaytmCrossCheck from '@/components/admin/PaytmCrossCheck';
+import StaffTeam from '@/components/admin/StaffTeam';
 import SmartPricing from '@/components/admin/SmartPricing';
 import { socket } from '@/lib/socket';
 import { Tag, Calendar, Gauge, Users, IndianRupee, Film, Utensils, Camera, TrendingUp, Menu, X as CloseIcon, Package, Mail, MessageSquareWarning } from 'lucide-react';
@@ -50,7 +51,7 @@ const AdminDashboard = ({ portalMode }) => {
   const [navOpen, setNavOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
   const goTab = (tab) => { setActiveTab(tab); setNavOpen(false); };
-  const TAB_LABELS = { hero: 'Hero Slider', rooms: 'Room Management', banquet: 'Banquet & Events', offers: 'Special Offers', bookings: 'Front Desk', analytics: 'Front Desk Analytics', inventory: 'Inventory Calendar', finance: 'Finance Audit', paytm: 'Paytm Cross-Check', stock: 'Stock Inventory', mail: 'Booking Email', greviews: 'Guest Reviews', amendments: 'Amendments', reels: 'Video Reels', menu: 'Food Menu', posts: 'Posts' };
+  const TAB_LABELS = { hero: 'Hero Slider', rooms: 'Room Management', banquet: 'Banquet & Events', offers: 'Special Offers', bookings: 'Front Desk', analytics: 'Front Desk Analytics', inventory: 'Inventory Calendar', finance: 'Finance Audit', paytm: 'Paytm Cross-Check', team: 'Staff Team', stock: 'Stock Inventory', mail: 'Booking Email', greviews: 'Guest Reviews', amendments: 'Amendments', reels: 'Video Reels', menu: 'Food Menu', posts: 'Posts' };
   const [images, setImages] = useState([]);
   const [selectedFile, setSelectedFile] = useState(null);
   const [title, setTitle] = useState('');
@@ -264,6 +265,15 @@ const AdminDashboard = ({ portalMode }) => {
             <span className="truncate">Finance Audit</span>
           </button>
           {isSuperAdminView && (
+            <button
+              onClick={() => goTab('team')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-sm text-xs font-bold uppercase tracking-wider transition-all ${activeTab === 'team' ? 'bg-[#BFA37E] text-white shadow-md' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}
+            >
+              <Users size={18} className="shrink-0 text-emerald-300" />
+              <span className="truncate">Staff Team</span>
+            </button>
+          )}
+          {isSuperAdminView && (
             <button 
               onClick={() => goTab('paytm')}
               className={`w-full flex items-center gap-3 px-4 py-3 rounded-sm text-xs font-bold uppercase tracking-wider transition-all ${activeTab === 'paytm' ? 'bg-[#BFA37E] text-white shadow-md' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}
@@ -474,6 +484,8 @@ const AdminDashboard = ({ portalMode }) => {
             <FinanceManagement isSuperAdmin={isSuperAdminView} role={isSuperAdminView ? 'Super Admin' : 'Admin'} />
           ) : activeTab === 'paytm' && isSuperAdminView ? (
             <PaytmCrossCheck />
+          ) : activeTab === 'team' && isSuperAdminView ? (
+            <StaffTeam />
           ) : activeTab === 'stock' ? (
             <StockInventory isSuperAdmin={isSuperAdminView} />
           ) : activeTab === 'mail' && isSuperAdminView ? (
