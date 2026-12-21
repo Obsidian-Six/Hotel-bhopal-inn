@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Phone, ArrowUpRight } from 'lucide-react';
+import { Phone, ArrowUpRight, Coffee } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import config from '@/config';
-import { HOTEL, MAIN_LINKS, addressLine, waLink } from './hotel';
+import { HOTEL, MAIN_LINKS, BREAKFAST_OFFER, addressLine, waLink } from './hotel';
 import { WhatsAppIcon, InstagramIcon } from './ui';
 
 
@@ -74,6 +74,14 @@ const SiteHeader = ({ overlay = false }) => {
         Skip to main content
       </a>
       <header className={`fixed inset-x-0 top-0 z-[300] transition-colors duration-500 ${bar}`}>
+        <Link
+          to="/booking"
+          className="flex h-8 items-center justify-center gap-2 bg-clay px-4 text-[12.5px] sm:text-[14px] text-ivory hover:bg-clay-dark transition-colors"
+        >
+          <Coffee size={15} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+          <span className="truncate"><span className="font-semibold">{BREAKFAST_OFFER.title}</span><span className="hidden sm:inline"> · our lowest price, only on this website</span></span>
+          <span className="shrink-0 underline underline-offset-2">Book now</span>
+        </Link>
         <div className={`wrap grid grid-cols-[1fr_auto_1fr] items-center transition-[height] duration-500 ${scrolled ? 'h-[68px]' : 'h-[76px] sm:h-[88px]'}`}>
           <div className="flex items-center gap-8">
             <button
@@ -123,7 +131,7 @@ const SiteHeader = ({ overlay = false }) => {
             transition={{ duration: 0.35 }}
             className="fixed inset-0 z-[250] overflow-y-auto bg-ivory text-ink"
           >
-            <div className="wrap pt-28 sm:pt-36 pb-16 grid gap-14 lg:grid-cols-[1.4fr_1fr]">
+            <div className="wrap pt-36 sm:pt-44 pb-16 grid gap-14 lg:grid-cols-[1.4fr_1fr]">
               <nav aria-label="Main">
                 <p className="eyebrow mb-6">Discover Hotel Bhopal Inn</p>
                 <ul className="space-y-1">
@@ -158,8 +166,8 @@ const SiteHeader = ({ overlay = false }) => {
                 className="lg:pt-12 space-y-10 text-[16px]"
               >
                 <div className="rounded-3xl bg-linen p-8">
-                  <p className="font-display text-[28px] leading-tight">Best rate when you book direct</p>
-                  <p className="mt-3 text-ink-soft">No booking fees, instant confirmation, and pay at the hotel on most dates.</p>
+                  <p className="font-display text-[28px] leading-tight">Free breakfast when you book direct</p>
+                  <p className="mt-3 text-ink-soft">Our best rate, breakfast on us every morning, no booking fees, and pay at the hotel on most dates.</p>
                   <Link to="/booking" className="pill-clay mt-6">Book your stay</Link>
                 </div>
                 <div className="space-y-3">

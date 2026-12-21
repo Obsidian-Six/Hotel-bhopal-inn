@@ -6,7 +6,7 @@ import SiteLayout from '@/site/SiteLayout';
 import { useAuth } from '@/lib/AuthContext';
 import { API_BASE, HOTEL_PHONE, HOTEL_PHONE_LABEL, HOTEL_WHATSAPP, inr, niceDate, imageUrl, nightsOf, freeCancelUntil } from '@/components/booking/bookingUtils';
 
-const PLAN_LABEL = { EP: 'Room only', CP: 'Room with breakfast', MAP: 'Breakfast + dinner', AP: 'All meals' };
+const PLAN_LABEL = { EP: 'Room only', CP: 'Room + breakfast', MAP: 'Breakfast + dinner', AP: 'All meals' };
 
 // Shown after a website booking, and where PhonePe sends the guest back. Works without signing in.
 const BookingConfirmed = () => {

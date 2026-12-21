@@ -9,6 +9,7 @@ export const HOTEL_WHATSAPP = '916267276957';
 
 // Reasons to book on the website instead of an OTA (owner's wording first). Edit freely.
 export const DIRECT_BENEFITS = [
+  { key: 'breakfast', title: 'Free breakfast', text: 'Breakfast is on us every morning, for every guest in the room.' },
   { key: 'discount', title: 'Book Direct, Get Discount', text: 'Our lowest price is always here, with no booking fees.' },
   { key: 'payathotel', title: 'Pay at Hotel', text: 'Reserve now and pay when you arrive, on most dates.' },
   { key: 'flexible', title: 'Flexible check-in / check-out', text: 'Early check-in or late check-out on direct bookings, when rooms allow.' },
@@ -21,9 +22,9 @@ export const HOTEL_AMENITIES = [
   { key: 'wifi', title: 'Free high-speed Wi-Fi' },
   { key: 'water', title: 'Hot water 24 hours' },
   { key: 'desk', title: 'Front desk 24 hours' },
+  { key: 'breakfast', title: 'Free breakfast on direct bookings' },
   { key: 'food', title: 'In-room dining' },
   { key: 'parking', title: 'Free parking' },
-  { key: 'tv', title: 'TV in every room' },
   { key: 'couple', title: 'Couple-friendly' },
 ];
 

@@ -113,12 +113,22 @@ export const NEARBY = [
   { place: 'Raja Bhoj Airport', time: '25–30 min' },
 ];
 
+// Owner's offer (Dec 2026): free breakfast on every room booked on this website. Shown in the top bar,
+// the homepage, the booking page, room prices, offers and blog. The booking engine applies it
+// (backend/utils/bookingEngine.js, DIRECT_FREE_BREAKFAST).
+export const BREAKFAST_OFFER = {
+  title: 'Free breakfast on every direct booking',
+  short: 'Free breakfast when you book direct',
+  text: 'Book any room on our website and breakfast is on us, every morning of your stay, for every guest in the room. No coupon needed.',
+  terms: 'For bookings made on hotelbhopalinn.com. Bookings made on other travel websites follow that website’s meal plan.',
+};
+
 // Shown under the homepage intro, like a row of small promises.
 export const HIGHLIGHTS = [
+  { key: 'breakfast', title: 'Free breakfast when you book direct' },
   { key: 'station', title: '10 min from Rani Kamlapati Station' },
   { key: 'ac', title: 'Fully air-conditioned rooms' },
   { key: 'wifi', title: 'Free high-speed Wi-Fi' },
-  { key: 'water', title: '24-hour hot water' },
   { key: 'desk', title: 'Front desk open 24 hours' },
   { key: 'events', title: 'Birthday decoration & family hall' },
 ];
@@ -127,6 +137,10 @@ export const FAQS = [
   {
     q: 'What are the check-in and check-out times?',
     a: `Check-in is from ${HOTEL.checkIn} and check-out is by ${HOTEL.checkOut}. Early check-in and late check-out depend on availability and may cost extra.`,
+  },
+  {
+    q: 'Is breakfast included?',
+    a: 'Yes, when you book on our website. Breakfast is free with every room booked directly on hotelbhopalinn.com, every morning of your stay, for every guest in the room. You can add dinner when you book. Bookings made on other travel websites follow that website’s meal plan.',
   },
   {
     q: 'How far is the hotel from Rani Kamlapati Railway Station?',
@@ -139,10 +153,6 @@ export const FAQS = [
   {
     q: 'What is the cancellation policy?',
     a: 'Free cancellation with a full refund up to 6 days before check-in. Within 6 days of check-in a booking cannot be cancelled or refunded, and no-shows are not refunded. Refunds are processed within 7 working days.',
-  },
-  {
-    q: 'Is breakfast included?',
-    a: 'You choose when you book: room only, room with breakfast, or breakfast and dinner. Our kitchen also takes food orders during your stay.',
   },
   {
     q: 'Is Wi-Fi free?',
@@ -194,6 +204,12 @@ export const isWebImage = (path) => /\.(jpe?g|png|webp|avif|gif|jfif)$/i.test(St
 // `date` is approximate (Google shows "4 months ago"); the page turns it back into "x months ago".
 // Shown on the homepage when the live Google reviews API is not configured.
 export const GOOGLE_RATING = { score: 4.8, count: 207, url: 'https://share.google/P2LsnKBirjU8DmZVz' };
+// Guest ratings shown in the strip under the homepage film. Add Booking.com, Agoda etc. here when needed
+// (outOf: 10 for Booking.com). Numbers from the owner, Dec 2026.
+export const PLATFORM_RATINGS = [
+  { key: 'google', name: 'Google', score: GOOGLE_RATING.score, outOf: 5, note: `${GOOGLE_RATING.count}+ reviews`, url: GOOGLE_RATING.url },
+  { key: 'mmt', name: 'MakeMyTrip', score: 4.2, outOf: 5, note: 'Guest rating' },
+];
 export const GOOGLE_REVIEWS = [
   { name: 'Ishan Andani', rating: 5, date: '2026-08-14', text: 'Best option near RKMP station I found at this price. Took a cab and reached in under 15 minutes. Vishal was at the desk, got me checked in quickly since my train was early morning. No fuss, clean room, safe property. Will recommend to anyone arriving at Rani Kamlapati.' },
   { name: 'Aditya Singh Parihar', rating: 5, date: '2026-08-14', text: 'Came for our anniversary weekend. Abhishek had arranged a small decoration in the room which honestly blew us away \u2014 wasn\u2019t expecting that level of effort from a budget property. Couple-friendly, private, and the staff genuinely went out of their way. Best hotel stay we\u2019ve had in Bhopal so far.' },
@@ -202,3 +218,17 @@ export const GOOGLE_REVIEWS = [
   { name: 'Tarun Maithil', rating: 5, date: '2026-08-14', text: 'The hotel exceeded my expectations. Check-in was smooth, room service was quick, and the entire team was very professional. The food was delicious and the overall ambiance made the stay relaxing.' },
   { name: 'Rishabh Pandey', rating: 5, date: '2026-05-14', text: 'I really enjoyed my stay here. The hotel offers a clean and comfortable environment with good service quality. What stood out the most was the receptionist\u2019s behavior\u2014very professional, kind, and always willing to assist. Their support made my stay even more pleasant. I would surely recommend this place to others.' },
 ];
+
+// Short highlights for a room card: the tags set in Admin > Rooms first, then the amenities, 6 at most.
+export const roomTags = (room, max = 6) => {
+  const seen = new Set(['breakfast']);
+  const out = [];
+  for (const t of [...(room.tags || []), ...(room.amenities || [])]) {
+    const v = String(t || '').trim();
+    if (!v || seen.has(v.toLowerCase())) continue;
+    seen.add(v.toLowerCase());
+    out.push(v);
+    if (out.length >= max) break;
+  }
+  return out;
+};

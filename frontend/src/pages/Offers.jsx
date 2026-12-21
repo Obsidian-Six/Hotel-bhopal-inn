@@ -4,7 +4,7 @@ import useSeo from '@/site/useSeo';
 import { seoFor } from '@/site/seoPages';
 import useApi from '@/site/useApi';
 import { PageHero, Reveal, SectionIntro, Spinner } from '@/site/ui';
-import { BookDirect } from '@/site/sections';
+import { BookDirect, BreakfastOffer } from '@/site/sections';
 import { PHOTOS, mediaUrl, waLink } from '@/site/hotel';
 
 const Offers = () => {
@@ -22,6 +22,8 @@ const Offers = () => {
           <SectionIntro title="Stay a little longer, pay a little less">
             <p>Our latest deals on rooms and celebrations. The best price is always on our own website.</p>
           </SectionIntro>
+
+          <div className="mt-14"><BreakfastOffer /></div>
 
           {loading ? <Spinner /> : offers.length ? (
             <div className="mt-16 grid gap-14 md:grid-cols-2 lg:grid-cols-3">
@@ -43,12 +45,7 @@ const Offers = () => {
                 </Reveal>
               ))}
             </div>
-          ) : (
-            <Reveal className="mt-14 text-center">
-              <p className="lead">There are no special offers right now, but booking direct is always our best rate.</p>
-              <Link to="/booking" className="pill-clay mt-8">Check room prices</Link>
-            </Reveal>
-          )}
+          ) : null}
         </div>
       </section>
 

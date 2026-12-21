@@ -15,13 +15,22 @@ const DailyInventory = require('../models/DailyInventory');
 const { applySmartPrices, getSettings, mrpFor } = require('./smartPricing');
 
 // Meal plans: extra per room per night on top of the room rate.
-const PLANS = {
+// Offer (Dec 2026): breakfast is free on every booking made on our own website. Room only is not sold
+// on the website while the offer runs, so every website booking is saved as CP and the kitchen counts it.
+// Switch the offer off with DIRECT_FREE_BREAKFAST=off in .env.
+const FREE_BREAKFAST = String(process.env.DIRECT_FREE_BREAKFAST || '').toLowerCase() !== 'off';
+const PLANS = FREE_BREAKFAST ? {
+    CP: { label: 'Room + free breakfast', short: 'Free breakfast', perNight: 0 },
+    MAP: { label: 'Free breakfast + dinner', short: 'Breakfast & dinner', perNight: 400 },
+} : {
     EP: { label: 'Room only', short: 'Room only', perNight: 0 },
     CP: { label: 'Room with breakfast', short: 'Breakfast included', perNight: 400 },
     MAP: { label: 'Breakfast + dinner', short: 'Breakfast & dinner', perNight: 800 },
 };
+const DEFAULT_PLAN = Object.keys(PLANS)[0];
 // Extra adult (3rd adult in the room) per night, by plan. Child 5-11 per night. Under 5 free.
-const EXTRA_ADULT = { EP: 400, CP: 800, MAP: 1000 };
+// With the offer the extra adult's breakfast is free too, so each plan is ₹400 less.
+const EXTRA_ADULT = FREE_BREAKFAST ? { CP: 400, MAP: 600 } : { EP: 400, CP: 800, MAP: 1000 };
 const CHILD_RATE = 300;
 const BASE_ADULTS = 2;
 const MAX_ADULTS = 3;
@@ -205,7 +214,7 @@ async function searchStay({ checkIn, checkOut, adults, children }) {
 async function quoteStay({ roomCategory, checkIn, checkOut, plan, adults, children }) {
     const err = checkStay(checkIn, checkOut);
     if (err) return { error: err };
-    if (!PLANS[plan]) plan = 'EP';
+    if (!PLANS[plan]) plan = DEFAULT_PLAN;
     const g = cleanGuests(adults, children);
     const nights = nightsBetween(checkIn, checkOut);
     const { rooms, grid } = await loadInventory(nights, { roomIds: [roomCategory] });

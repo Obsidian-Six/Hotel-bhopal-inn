@@ -77,9 +77,9 @@ const crumbs = (items) => ({
 });
 
 const CTA = {
-    stay: `<p><strong>Staying in Bhopal?</strong> Book Hotel Bhopal Inn direct for our best rate: <a href="/booking">check prices and book</a>, see <a href="/rooms">our rooms</a>, or WhatsApp the front desk on <a href="https://wa.me/916267276957">+91 62672 76957</a>.</p>`,
+    stay: `<p><strong>Staying in Bhopal?</strong> Book Hotel Bhopal Inn direct for our best rate and free breakfast every morning: <a href="/booking">check prices and book</a>, see <a href="/rooms">our rooms</a>, or WhatsApp the front desk on <a href="https://wa.me/916267276957">+91 62672 76957</a>.</p>`,
     celebration: `<p><strong>Planning a celebration?</strong> Birthday decoration, rooftop parties and a family hall for up to 80 guests: <a href="/banquet">see Celebrations</a> or WhatsApp our events team on <a href="https://wa.me/919630252729">+91 96302 52729</a>.</p>`,
-    corporate: `<p><strong>Travelling for work?</strong> Ask about corporate rates for your team: WhatsApp <a href="https://wa.me/916267276957">+91 62672 76957</a>, call the front desk, or <a href="/booking">book a room direct</a>.</p>`,
+    corporate: `<p><strong>Travelling for work?</strong> Free breakfast on every room booked direct. Ask about corporate rates for your team: WhatsApp <a href="https://wa.me/916267276957">+91 62672 76957</a>, call the front desk, or <a href="/booking">book a room direct</a>.</p>`,
 };
 
 const dateIn = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
