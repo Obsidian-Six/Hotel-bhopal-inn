@@ -4,6 +4,7 @@
 // add DRAFTS and list titles; a person still reads and publishes every article.
 const express = require('express');
 const crypto = require('crypto');
+const mongoose = require('mongoose');
 const multer = require('multer');
 const path = require('path');
 const router = express.Router();
@@ -64,6 +65,10 @@ router.get('/', async (req, res) => {
 });
 
 // ---- Writing assistant (key) ----
+// The owner approved the daily assistant publishing on its own (Dec 2026). BLOG_AUTO_PUBLISH=off in .env
+// takes that back: the key can then only add drafts. The key can never edit or delete an article.
+const AUTO_PUBLISH = String(process.env.BLOG_AUTO_PUBLISH || 'on').toLowerCase() !== 'off';
+
 router.get('/drafts/titles', blogKey, async (req, res) => {
     const posts = await BlogPost.find({}, 'title slug keyword status category createdAt').sort({ createdAt: -1 }).limit(500);
     res.json(posts);
@@ -76,8 +81,33 @@ router.post('/drafts', blogKey, async (req, res) => {
         if (data.keyword && await BlogPost.exists({ keyword: data.keyword })) {
             return res.status(409).json({ message: `An article for "${data.keyword}" already exists` });
         }
-        const post = await BlogPost.create({ ...data, slug: await uniqueSlug(req.body.slug || data.title), status: 'draft', source: 'auto' });
+        const publish = req.body.publish === true && AUTO_PUBLISH;
+        const post = await BlogPost.create({
+            ...data, slug: await uniqueSlug(req.body.slug || data.title), source: 'auto',
+            status: publish ? 'published' : 'draft', ...(publish ? { publishedAt: new Date() } : {}),
+        });
         res.status(201).json({ _id: post._id, slug: post.slug, status: post.status });
+    } catch (err) { res.status(400).json({ message: err.message }); }
+});
+
+// Drafts waiting to go live, oldest first (the starter articles and anything staff saved as a draft).
+router.get('/drafts/queue', blogKey, async (req, res) => {
+    const posts = await BlogPost.find({ status: 'draft' }, 'title slug keyword category source createdAt updatedAt').sort({ createdAt: 1 }).limit(100);
+    res.json({ autoPublish: AUTO_PUBLISH, drafts: posts });
+});
+
+// Publish one waiting draft as it is.
+router.post('/drafts/:id/publish', blogKey, async (req, res) => {
+    try {
+        if (!AUTO_PUBLISH) return res.status(403).json({ message: 'Publishing by the assistant is switched off (BLOG_AUTO_PUBLISH=off)' });
+        if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Draft not found' });
+        const post = await BlogPost.findOneAndUpdate(
+            { _id: req.params.id, status: 'draft' },
+            { status: 'published', publishedAt: new Date() },
+            { new: true },
+        );
+        if (!post) return res.status(404).json({ message: 'Draft not found, or already published' });
+        res.json({ _id: post._id, slug: post.slug, status: post.status });
     } catch (err) { res.status(400).json({ message: err.message }); }
 });
 

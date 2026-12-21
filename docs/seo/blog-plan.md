@@ -1,7 +1,7 @@
 # Hotel Bhopal Inn blog: keyword plan and writing rules
 
 Used by the daily writing assistant and by staff. Every article is written for **one** search phrase,
-and no two articles target the same phrase. Done or drafted phrases are visible at
+and no two articles target the same phrase. Done, drafted or published phrases are visible at
 `GET https://hotelbhopalinn.com/api/blog/drafts/titles` (needs the X-Blog-Key header).
 
 The phrases come from Google autocomplete for India, collected on 21 Dec 2026 (`autocomplete-2026-12-21.txt`).
@@ -90,4 +90,5 @@ celebration enquiries, and tier C brings readers who then see our rooms.
 7. **Cover photo:** use one of /photos/*.webp (reception, room-double, room-double-2, room-super, room-super-2, banquet, buffet, bathroom, rooftop-dinner, birthday-decoration, hero-poster) and write an honest description of it.
 8. **Google title** of 60 characters or fewer and **description** of 150 to 160 characters.
 9. **Tone:** warm, local and plain. Write as the hotel team. No hype words ("nestled", "unparalleled", "elevate", "seamless"). Write in Indian English: "lakh", "auto", "Rs/₹".
-10. **Drafts only.** A person reads and publishes every article.
+10. **Publishing.** The owner approved the assistant publishing on its own (21 Dec 2026). Each daily run publishes one new article (`POST /api/blog/drafts` with `"publish": true`) and, while starter or staff drafts are waiting, also publishes the oldest one (`GET /api/blog/drafts/queue`, then `POST /api/blog/drafts/<id>/publish`). Before publishing a waiting draft, read it and skip it if it breaks a rule above or states something the facts list doesn't support. Staff can edit or unpublish anything in Admin > Blog. `BLOG_AUTO_PUBLISH=off` on the server switches publishing off, and the key then adds drafts only.
+11. **Not yet:** don't write the "couple friendly hotel in Bhopal" article until the owner confirms the ID rule for couples.
