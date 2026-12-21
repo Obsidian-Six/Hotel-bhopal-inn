@@ -137,8 +137,9 @@ async function call(a, { method = 'GET', body, params } = {}) {
   const qs = new URLSearchParams({ a, ...(params || {}) });
   let r;
   try {
+    // no-store: never reuse a saved answer (Safari once kept a 404 page from a 1-minute upload gap)
     r = await fetch('api.php?' + qs, {
-      method, credentials: 'same-origin',
+      method, credentials: 'same-origin', cache: 'no-store',
       headers: body ? { 'Content-Type': 'application/json' } : undefined,
       body: body ? JSON.stringify(body) : undefined,
     });

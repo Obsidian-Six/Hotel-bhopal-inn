@@ -1,5 +1,5 @@
 // Daily Ops service worker: keeps the app working without internet.
-const CACHE = 'daily-ops-v11';
+const CACHE = 'daily-ops-v12';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -30,9 +30,9 @@ self.addEventListener('fetch', e => {
       return;
     }
     // login state is never cached; the app remembers it itself
-    if (a === 'me') { e.respondWith(fetch(req).catch(() => offlineJson())); return; }
-    // data: try network, fall back to the last copy
-    e.respondWith(fetch(req).then(res => {
+    if (a === 'me') { e.respondWith(fetch(req, { cache: 'no-store' }).catch(() => offlineJson())); return; }
+    // data: always ask the server (never the browser's saved copy), fall back to our last good copy when offline
+    e.respondWith(fetch(req, { cache: 'no-store' }).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req).then(hit => hit || offlineJson())));
