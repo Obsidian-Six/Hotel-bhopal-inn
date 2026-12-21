@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronLeft, ChevronRight, BedDouble, Users, Eye, Check, Wallet, CreditCard } from 'lucide-react';
+import { ChevronLeft, ChevronRight, BedDouble, Users, Eye, Wallet, CreditCard, Coffee } from 'lucide-react';
 import { imageUrl, inr } from './bookingUtils';
 
 // Room photo slider: all photos are stacked and cross-fade, so a tap on the arrows (or a swipe)
@@ -55,7 +55,8 @@ const Photo = ({ images, title, soldOut }) => {
 // One room type: photo, the key facts, one price and one button. Meal plan and payment are picked at checkout.
 const RoomResultCard = ({ room, nights, onSelect, onOtherDates }) => {
   const soldOut = !room.available;
-  const base = room.plans.find((p) => p.code === 'EP') || room.plans[0];
+  const base = room.plans[0];
+  const freeBreakfast = base.code === 'CP' && base.mealPlan === 0;
   const mrp = base.mrp > base.total ? base.mrp : 0;
   const off = mrp ? Math.round(((mrp - base.total) / mrp) * 100) : 0;
 
@@ -87,6 +88,9 @@ const RoomResultCard = ({ room, nights, onSelect, onOtherDates }) => {
           ) : (
             <>
               <div className="flex flex-wrap gap-2 text-[11px] font-semibold">
+                {freeBreakfast && (
+                  <span className="flex items-center gap-1 text-emerald-800 bg-emerald-100 px-2 py-1 rounded-full"><Coffee size={12} /> Free breakfast included</span>
+                )}
                 {room.payAtHotel ? (
                   <span className="flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2 py-1 rounded-full"><Wallet size={12} /> Pay at hotel available</span>
                 ) : (
@@ -107,7 +111,7 @@ const RoomResultCard = ({ room, nights, onSelect, onOtherDates }) => {
                   )}
                   <div className="font-display text-[30px] text-ink leading-none">{inr(base.total)}</div>
                   <div className="text-[11px] text-ink-soft mt-1">
-                    {nights > 1 ? `${nights} nights · ${inr(base.perNight)}/night` : 'per night'} · taxes incl.
+                    {nights > 1 ? `${nights} nights · ${inr(base.perNight)}/night` : 'per night'} · {freeBreakfast ? 'breakfast & taxes incl.' : 'taxes incl.'}
                   </div>
                 </div>
                 <button

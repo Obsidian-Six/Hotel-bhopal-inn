@@ -16,7 +16,7 @@ const CTAS = {
   stay: {
     Icon: CalendarCheck,
     title: 'Stay with us in Bhopal',
-    text: `Air-conditioned rooms in Danish Nagar, 10 minutes from Rani Kamlapati Station. Book on our website for our best rate, with no booking fees.`,
+    text: `Air-conditioned rooms in Danish Nagar, 10 minutes from Rani Kamlapati Station. Book on our website for our best rate and free breakfast every morning, with no booking fees.`,
     primary: { to: '/booking', label: 'Check prices & book' },
     wa: () => waLink('Hi, I read your blog and want to ask about a room.'),
     waLabel: 'WhatsApp the front desk',
@@ -34,7 +34,7 @@ const CTAS = {
   corporate: {
     Icon: Briefcase,
     title: 'Travelling to Bhopal for work?',
-    text: 'Clean, quiet rooms with free Wi-Fi and a 24-hour front desk. Ask us about rates for your team or regular stays.',
+    text: 'Clean, quiet rooms with free Wi-Fi, a 24-hour front desk and free breakfast when you book direct. Ask us about rates for your team or regular stays.',
     primary: { to: '/booking', label: 'Book a room' },
     wa: () => waLink('Hi, I want to ask about corporate rates.'),
     waLabel: 'Ask about corporate rates',

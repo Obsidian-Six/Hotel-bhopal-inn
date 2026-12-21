@@ -19,8 +19,8 @@ import {
 } from '@/components/booking/bookingUtils';
 
 const PLAN_ICONS = { EP: BedDouble, CP: Coffee, MAP: UtensilsCrossed };
-const PERK_ICONS = { discount: BadgePercent, payathotel: Wallet, flexible: Clock3, cancel: CalendarX2 };
-const AMENITY_ICONS = { ac: AirVent, wifi: Wifi, water: ShowerHead, desk: ConciergeBell, food: UtensilsCrossed, parking: Car, tv: Tv, couple: HeartHandshake };
+const PERK_ICONS = { breakfast: Coffee, discount: BadgePercent, payathotel: Wallet, flexible: Clock3, cancel: CalendarX2 };
+const AMENITY_ICONS = { ac: AirVent, wifi: Wifi, water: ShowerHead, desk: ConciergeBell, breakfast: Coffee, food: UtensilsCrossed, parking: Car, tv: Tv, couple: HeartHandshake };
 const isYmd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 const clampInt = (v, lo, hi, dflt) => {
   const n = parseInt(v, 10);
@@ -165,6 +165,9 @@ const Booking = () => {
                 <p className="eyebrow mb-3">Official website</p>
                 <h1 className="display-lg">Book your stay</h1>
                 <p className="text-[16px] text-ink-soft mt-3">Live availability · our lowest price · no booking fees</p>
+                <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-emerald-50 px-4 py-2 text-[14px] sm:text-[15px] font-semibold text-emerald-800">
+                  <Coffee size={16} aria-hidden="true" /> Free breakfast with every room booked here
+                </p>
               </div>
               <StaySearchBar
                 stay={stay}
@@ -177,12 +180,12 @@ const Booking = () => {
 
             {/* Why book direct */}
             <section className="container mx-auto px-4 max-w-6xl mt-6" aria-label="Why book on our website">
-              <ul className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                {DIRECT_BENEFITS.map((b) => {
+              <ul className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+                {DIRECT_BENEFITS.map((b, i) => {
                   const Icon = PERK_ICONS[b.key] || Check;
                   return (
-                    <li key={b.key} className="rounded-2xl border border-line bg-white p-4 sm:p-5">
-                      <Icon size={22} strokeWidth={1.5} className="text-clay" aria-hidden="true" />
+                    <li key={b.key} className={`rounded-2xl border p-4 sm:p-5 ${i === 0 ? 'col-span-2 lg:col-span-1 border-emerald-200 bg-emerald-50' : 'border-line bg-white'}`}>
+                      <Icon size={22} strokeWidth={1.5} className={i === 0 ? 'text-emerald-700' : 'text-clay'} aria-hidden="true" />
                       <p className="mt-3 font-medium text-[15px] sm:text-[16px] leading-snug">{b.title}</p>
                       <p className="mt-1 text-[13px] sm:text-[14px] leading-relaxed text-ink-soft">{b.text}</p>
                     </li>
@@ -289,7 +292,7 @@ const HotelFacts = () => (
 const CheckoutStep = ({ selection, stay, guests, nights, user, onBack, onSoldOut, navigate }) => {
   const { room } = selection;
   const canPayAtHotel = !!room.payAtHotel;
-  const [planCode, setPlanCode] = useState('EP');
+  const [planCode, setPlanCode] = useState(() => room.plans[0]?.code);
   const plan = room.plans.find((p) => p.code === planCode) || room.plans[0];
   const [loginOpen, setLoginOpen] = useState(false);
   const [showRequests, setShowRequests] = useState(false);
@@ -321,7 +324,8 @@ const CheckoutStep = ({ selection, stay, guests, nights, user, onBack, onSoldOut
   const payNow = form.paymentMethod === 'PhonePe';
   const phoneDigits = form.phone.replace(/\D/g, '');
   const phoneOk = phoneDigits.length >= 10 && phoneDigits.length <= 13;
-  const base = room.plans.find((p) => p.code === 'EP') || room.plans[0];
+  const base = room.plans[0];
+  const freeBreakfast = room.plans.some((p) => p.code === 'CP' && p.mealPlan === 0);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -392,7 +396,12 @@ const CheckoutStep = ({ selection, stay, guests, nights, user, onBack, onSoldOut
           {/* 1. Meals */}
           <div>
             <h2 className={step}>1. Meals</h2>
-            <div className="grid grid-cols-3 gap-2">
+            {freeBreakfast && (
+              <p className="-mt-2 mb-3 flex items-center gap-2 text-[14px] font-semibold text-emerald-700">
+                <Coffee size={15} aria-hidden="true" /> Breakfast is free because you are booking direct.
+              </p>
+            )}
+            <div className={`grid gap-2 ${room.plans.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
               {room.plans.map((p) => {
                 const Icon = PLAN_ICONS[p.code] || BedDouble;
                 const on = p.code === planCode;
@@ -406,7 +415,7 @@ const CheckoutStep = ({ selection, stay, guests, nights, user, onBack, onSoldOut
                   >
                     <Icon size={16} className="text-clay" />
                     <div className="text-xs sm:text-sm font-semibold text-ink mt-1 leading-tight">{p.label}</div>
-                    <div className="text-[11px] text-ink-soft mt-0.5">{extra > 0 ? `+${inr(extra)}/night` : 'Included'}</div>
+                    <div className={`text-[11px] mt-0.5 ${extra > 0 ? 'text-ink-soft' : 'font-semibold text-emerald-700'}`}>{extra > 0 ? `+${inr(extra)}/night` : (p.code === 'CP' ? 'Free' : 'Included')}</div>
                   </button>
                 );
               })}
@@ -515,7 +524,8 @@ const CheckoutStep = ({ selection, stay, guests, nights, user, onBack, onSoldOut
           </div>
           <div className="p-4 space-y-1.5 text-sm">
             <div className="flex justify-between text-ink-soft"><span>Room</span><span>{inr(plan.roomRate)}</span></div>
-            {plan.mealPlan > 0 && <div className="flex justify-between text-ink-soft"><span>Meals</span><span>{inr(plan.mealPlan)}</span></div>}
+            {freeBreakfast && <div className="flex justify-between font-semibold text-emerald-700"><span>Breakfast</span><span>Free</span></div>}
+            {plan.mealPlan > 0 && <div className="flex justify-between text-ink-soft"><span>{freeBreakfast ? 'Dinner' : 'Meals'}</span><span>{inr(plan.mealPlan)}</span></div>}
             {plan.extraPersons > 0 && <div className="flex justify-between text-ink-soft"><span>Extra guests</span><span>{inr(plan.extraPersons)}</span></div>}
             <div className="flex justify-between pt-3 border-t border-line text-[18px] font-medium items-baseline">
               <span>Total</span>

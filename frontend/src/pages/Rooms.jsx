@@ -1,12 +1,12 @@
 import { Link } from 'react-router-dom';
-import { Check, Minus } from 'lucide-react';
+import { Check, Minus, Coffee } from 'lucide-react';
 import SiteLayout from '@/site/SiteLayout';
 import useSeo from '@/site/useSeo';
 import { seoFor } from '@/site/seoPages';
 import useApi from '@/site/useApi';
 import { PageHero, Reveal, RevealImg, SectionIntro, Spinner } from '@/site/ui';
 import { BookDirect } from '@/site/sections';
-import { PHOTOS, mediaUrl, isWebImage } from '@/site/hotel';
+import { PHOTOS, mediaUrl, isWebImage, roomTags } from '@/site/hotel';
 import { roomPath } from '@/site/seoPages';
 import { inr } from '@/components/booking/bookingUtils';
 import PriceTag from '@/components/booking/PriceTag';
@@ -37,6 +37,10 @@ const RoomRow = ({ room, flip }) => {
       </Reveal>
       <Reveal delay={0.1}>
         <h2 className="display-lg"><Link to={roomPath(room.category)}>{room.title}</Link></h2>
+        <ul className="mt-5 flex flex-wrap gap-2" aria-label="Room highlights">
+          <li className="flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-[13px] font-semibold text-emerald-800"><Coffee size={13} aria-hidden="true" /> Free breakfast</li>
+          {roomTags(room).map((t) => <li key={t} className="rounded-full border border-line bg-white px-3 py-1 text-[13px] text-ink">{t}</li>)}
+        </ul>
         {room.description && <p className="lead mt-6">{room.description}</p>}
         {facts.length > 0 && (
           <dl className="mt-8 grid grid-cols-3 gap-6 border-y border-line py-6">
@@ -45,10 +49,9 @@ const RoomRow = ({ room, flip }) => {
             ))}
           </dl>
         )}
-        {room.amenities?.length > 0 && <p className="mt-6 text-[15px] text-ink-soft">{room.amenities.join(' · ')}</p>}
         <div className="mt-8 flex flex-wrap items-center gap-x-8 gap-y-5">
           {room.details?.startingPrice > 0 && (
-            <PriceTag room={room} size={30} />
+            <PriceTag room={room} size={30} breakfast={false} />
           )}
           <div className="flex flex-wrap gap-3">
             <Link to="/booking" state={{ roomId: room._id }} className="pill-clay">Book your stay</Link>
@@ -61,7 +64,7 @@ const RoomRow = ({ room, flip }) => {
 };
 
 const Compare = ({ rooms }) => {
-  const all = Array.from(new Set(rooms.flatMap((r) => r.amenities || [])));
+  const all = Array.from(new Set(rooms.flatMap((r) => r.amenities || []))).filter((a) => !/breakfast/i.test(a));
   if (rooms.length < 2 || !all.length) return null;
   return (
     <section className="section bg-sand" aria-labelledby="compare-h">
@@ -79,6 +82,10 @@ const Compare = ({ rooms }) => {
               <tr className="border-b border-line">
                 <td className="py-4 pl-4">From, per night</td>
                 {rooms.map((r) => <td key={r._id} className="py-4 px-4 text-center">{(r.details?.tonightPrice || r.details?.startingPrice) ? inr(r.details.tonightPrice || r.details.startingPrice) : "—"}</td>)}
+              </tr>
+              <tr className="border-b border-line">
+                <td className="py-4 pl-4 font-semibold text-emerald-800">Free breakfast when you book direct</td>
+                {rooms.map((r) => <td key={r._id} className="py-4 px-4 text-center"><Check size={18} strokeWidth={2} className="mx-auto text-emerald-700" aria-label="Included" /></td>)}
               </tr>
               {all.map((a) => (
                 <tr key={a} className="border-b border-line last:border-0">

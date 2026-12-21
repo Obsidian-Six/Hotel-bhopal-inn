@@ -27,7 +27,7 @@ celebration enquiries, and tier C brings readers who then see our rooms.
 - [ ] hotel near ssb bhopal / accommodation near ssb centre bhopal (stay). Check the SSB centre's location first
 - [ ] hotel near bansal hospital bhopal (stay). Check the distance first
 - [ ] hotel near mp nagar bhopal (stay)
-- [ ] hotel in bhopal with breakfast (stay). Use the real meal plans: room only, with breakfast, or breakfast and dinner
+- [ ] hotel in bhopal with free breakfast / hotel in bhopal with breakfast (stay). Lead with the direct booking offer: breakfast is free on every room booked on our website
 - [ ] early check-in hotel bhopal for morning trains (stay). Early check-in only "when rooms allow"
 
 ### Tier B: celebrations (enquiries on +91 96302 52729)
@@ -73,10 +73,10 @@ celebration enquiries, and tier C brings readers who then see our rooms.
 - Hotel Bhopal Inn by Ten on Ten Stays, 2/213 Danish Nagar, Bagmugaliya, Bhopal 462026. 16 rooms.
 - Rooms: Double Deluxe, Balcony Deluxe, Super Deluxe. All air-conditioned, with free Wi-Fi, 24-hour hot water and a smart TV.
 - Check-in from 12:00 PM, check-out by 11:00 AM. Valid photo ID for every adult guest. Pets not allowed.
-- Direct booking benefits: lowest price on our website, no booking fees, pay at hotel on most dates, free cancellation up to 6 days before check-in, early check-in or late check-out when rooms allow.
-- Meal plans: room only, room with breakfast, or breakfast and dinner. Kitchen serves breakfast, thalis, main course, biryani, snacks and drinks to rooms.
+- Direct booking benefits: FREE BREAKFAST every morning for every guest in the room (every room type, no coupon), lowest price on our website, no booking fees, pay at hotel on most dates, free cancellation up to 6 days before check-in, early check-in or late check-out when rooms allow.
+- Meal plans on the website: room with free breakfast, or free breakfast plus dinner (extra). Bookings on other travel websites follow that website's meal plan. Kitchen serves breakfast, thalis, main course, biryani, snacks and drinks to rooms.
 - Celebrations: birthday room decoration from ₹499. Rooftop candlelight dinner. Family hall for up to 80 guests with veg catering. The hall is NOT air-conditioned, so never say it is. Events WhatsApp/phone: +91 96302 52729.
-- Front desk: +91 62672 76957 (also WhatsApp), open 24 hours. Google rating 4.8.
+- Front desk: +91 62672 76957 (also WhatsApp), open 24 hours. Google rating 4.8, MakeMyTrip rating 4.2.
 - Travel times from the hotel: Rani Kamlapati station about 10 min, DB City Mall 5 to 10 min, Bharat Bhavan about 10 min, Upper Lake about 15 min, Van Vihar 15 to 20 min, Raja Bhoj Airport 25 to 30 min.
 
 ## Writing rules

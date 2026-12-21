@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import useEmblaCarousel from 'embla-carousel-react';
 import {
-  TrainFront, AirVent, Wifi, ShowerHead, ConciergeBell, PartyPopper, ArrowLeft, ArrowRight,
+  TrainFront, AirVent, Wifi, ShowerHead, ConciergeBell, PartyPopper, ArrowLeft, ArrowRight, Coffee,
 } from 'lucide-react';
 import useApi from '@/site/useApi';
 import SiteLayout from '@/site/SiteLayout';
@@ -10,19 +10,19 @@ import HeroVideo from '@/site/HeroVideo';
 import useSeo from '@/site/useSeo';
 import { seoFor } from '@/site/seoPages';
 import { Reveal, RevealImg, SectionIntro, Accordion, InstagramIcon, WhatsAppIcon } from '@/site/ui';
-import { HOTEL, PHOTOS, HIGHLIGHTS, FAQS, CELEBRATIONS, HALL_GUESTS, eventsWaLink, GOOGLE_RATING, GOOGLE_REVIEWS, mediaUrl, isWebImage } from '@/site/hotel';
-import { BookDirect, RoomCard, OfferCard, Location } from '@/site/sections';
+import { HOTEL, PHOTOS, HIGHLIGHTS, FAQS, CELEBRATIONS, HALL_GUESTS, eventsWaLink, mediaUrl, isWebImage } from '@/site/hotel';
+import { BookDirect, RoomCard, OfferCard, Location, QuickSearch, RatingsStrip, BreakfastOffer } from '@/site/sections';
 import GoogleReviews from '@/site/GoogleReviews';
 
-const ICONS = { station: TrainFront, ac: AirVent, wifi: Wifi, water: ShowerHead, desk: ConciergeBell, events: PartyPopper };
+const ICONS = { breakfast: Coffee, station: TrainFront, ac: AirVent, wifi: Wifi, water: ShowerHead, desk: ConciergeBell, events: PartyPopper };
 
 /* ---------- 1. Intro: who we are, in a few calm lines ---------- */
 const Intro = () => (
   <section className="section">
     <div className="wrap">
       <Reveal className="text-center max-w-4xl mx-auto">
-        <h1 className="eyebrow mb-6">Hotel Bhopal Inn · Danish Nagar, Bhopal</h1>
-        <p className="display-lg">Rest easy in the heart of Bhopal</p>
+        <p className="eyebrow mb-6">Welcome to Hotel Bhopal Inn</p>
+        <h2 className="display-lg">Rest easy in the heart of Bhopal</h2>
         <div className="lead mt-7 max-w-3xl mx-auto space-y-5">
           <p>
             A short ride from Rani Kamlapati Railway Station, Hotel Bhopal Inn is a quiet, clean and friendly place to stay,
@@ -192,7 +192,7 @@ const Celebrate = () => (
 );
 
 const Offers = ({ offers }) => {
-  if (!Array.isArray(offers) || !offers.length) return null;
+  const list = Array.isArray(offers) ? offers : [];
   return (
     <section className="section border-t border-line" aria-labelledby="offers-h">
       <div className="wrap">
@@ -200,9 +200,12 @@ const Offers = ({ offers }) => {
           <SectionIntro align="left" title={<span id="offers-h">Special offers</span>} className="!mx-0" />
           <Link to="/offers" className="link-line text-[16px]">View all offers</Link>
         </div>
-        <div className="mt-12 grid gap-12 sm:grid-cols-2 lg:grid-cols-3">
-          {offers.slice(0, 3).map((o) => <OfferCard key={o._id} offer={o} />)}
-        </div>
+        <div className="mt-12"><BreakfastOffer headingLevel="h3" /></div>
+        {list.length > 0 && (
+          <div className="mt-16 grid gap-12 sm:grid-cols-2 lg:grid-cols-3">
+            {list.slice(0, 3).map((o) => <OfferCard key={o._id} offer={o} />)}
+          </div>
+        )}
       </div>
     </section>
   );
@@ -260,21 +263,26 @@ const Home = () => {
   return (
     <SiteLayout overlay>
       <HeroVideo>
-        <div className="wrap pb-24 sm:pb-10 flex items-end justify-between gap-6">
-          <Reveal>
-            <p className="eyebrow !text-white/85">Danish Nagar · Bhopal</p>
-            <p className="mt-2 font-display text-[30px] sm:text-[40px] leading-tight max-w-xl">Comfort, close to the station</p>
-          </Reveal>
+        <div className="wrap pb-24 sm:pb-12">
+          <div className="mx-auto max-w-5xl text-center">
+            <h1 className="eyebrow !text-white/90">Hotel Bhopal Inn · Danish Nagar, Bhopal</h1>
+            <p className="mt-3 font-display text-[34px] sm:text-[52px] leading-[1.05]">Comfort, close to the station</p>
+            <Link to="/booking" className="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-[14px] sm:text-[15px] font-semibold text-emerald-800 shadow-lg">
+              <Coffee size={16} aria-hidden="true" /> Free breakfast when you book direct
+            </Link>
+            <div className="mt-6 sm:mt-8"><QuickSearch /></div>
+          </div>
         </div>
       </HeroVideo>
-      <Intro />
-      <BookDirect />
+      <RatingsStrip />
       <Rooms rooms={activeRooms} />
+      <BookDirect />
+      <Intro />
       <Pillars />
+      <Offers offers={offers} />
       <Celebrate />
       <Reels reels={Array.isArray(reels) ? reels.filter((r) => r.active !== false) : []} />
       <GoogleReviews live={reviews} />
-      <Offers offers={offers} />
       <Location />
       <Faq />
       <Instagram posts={posts} />

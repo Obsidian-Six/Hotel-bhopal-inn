@@ -127,7 +127,7 @@ const HeroVideo = ({ children }) => {
           type="button"
           onClick={() => setPaused((p) => !p)}
           aria-label={paused ? 'Play film' : 'Pause film'}
-          className="absolute bottom-7 left-1/2 -translate-x-1/2 z-[5] grid h-11 w-11 place-items-center rounded-full border border-white/50 text-white backdrop-blur-sm hover:bg-white hover:text-ink transition-colors"
+          className="absolute top-[124px] right-4 sm:top-[140px] sm:right-8 z-[5] grid h-11 w-11 place-items-center rounded-full border border-white/50 text-white backdrop-blur-sm hover:bg-white hover:text-ink transition-colors"
         >
           {paused ? <Play size={16} strokeWidth={1.5} /> : <Pause size={16} strokeWidth={1.5} />}
         </button>
