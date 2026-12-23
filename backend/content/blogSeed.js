@@ -51,7 +51,7 @@ The same room is often listed on travel apps, but **booking on [hotelbhopalinn.c
 
 ## Nearby, once you have rested
 
-From Danish Nagar it is about 5 to 10 minutes to **DB City Mall**, around 10 minutes to **Bharat Bhavan** and about 15 minutes to the **Upper Lake**. Our guide to [places to visit near Rani Kamlapati station](/blog/places-to-visit-in-bhopal-near-rani-kamlapati-railway-station) has more ideas.`,
+From Danish Nagar it is about 15 to 20 minutes to **DB City Mall**, 25 to 30 minutes to **Bharat Bhavan** and 25 to 35 minutes to the **Upper Lake**, depending on traffic. Our guide to [places to visit near Rani Kamlapati station](/blog/places-to-visit-in-bhopal-near-rani-kamlapati-railway-station) has more ideas.`,
   },
   {
     slug: 'birthday-room-decoration-in-bhopal',
@@ -117,19 +117,19 @@ See all of this on our [celebrations page](/banquet).
     tags: ['places to visit', 'Upper Lake', 'Van Vihar', 'Bharat Bhavan'],
     faqs: [
       { q: 'What can I see in Bhopal in half a day?', a: 'Pair the Upper Lake and Van Vihar in the afternoon, then end with an evening walk by the lake. All are a short drive from Rani Kamlapati station.' },
-      { q: 'Is DB City Mall close to Rani Kamlapati station?', a: 'Yes. It is a short auto ride from the station and about 5 to 10 minutes from Danish Nagar.' },
+      { q: 'Is DB City Mall close to Rani Kamlapati station?', a: 'Yes. It is a short auto ride from the station and about 15 to 20 minutes from Danish Nagar.' },
     ],
     body: `Bhopal is called the **City of Lakes**, and much of what makes it lovely sits within a short ride of Rani Kamlapati Railway Station. Here are the places we suggest most often to guests at our front desk. Times are from our hotel in Danish Nagar.
 
-## Upper Lake (Bada Talab), about 15 minutes
+## Upper Lake (Bada Talab), about 25 to 35 minutes
 
 The heart of Bhopal. Go in the late afternoon for the light, walk along the lake road, or take a boat from the Boat Club. It is the easiest "I have seen Bhopal" moment if you only have a few hours.
 
-## Van Vihar National Park, about 15 to 20 minutes
+## Van Vihar National Park, about 35 to 40 minutes
 
 A national park in the middle of the city, on the edge of the Upper Lake. You can drive, cycle or walk the route and see animals in large natural enclosures. Check the opening days and timings before you go.
 
-## Bharat Bhavan, about 10 minutes
+## Bharat Bhavan, about 25 to 30 minutes
 
 An arts centre by the lake with galleries, open-air spaces and regular performances. A calm place to spend an hour, and the views over the water are worth it.
 
@@ -137,7 +137,7 @@ An arts centre by the lake with galleries, open-air spaces and regular performan
 
 One of the most beautiful museums in India, full of large, hands-on installations made by tribal artists. Plan at least two hours, and check timings before you go.
 
-## DB City Mall, 5 to 10 minutes
+## DB City Mall, 15 to 20 minutes
 
 Shopping, food courts and a cinema. Handy on a rainy day or for a quick dinner after a long journey.
 
@@ -168,7 +168,7 @@ Staying the night? Our rooms are 10 minutes from the station, and [booking direc
     tags: ['itinerary', 'weekend', 'Bhojpur', 'Bhimbetka'],
     faqs: [
       { q: 'Are two days enough for Bhopal?', a: 'Two days is enough for the lakes, a museum or two, the old city and one short day trip such as Bhojpur or Bhimbetka.' },
-      { q: 'Where should I stay for a short Bhopal trip?', a: 'Somewhere central with easy access to the station and the lake side of the city. Danish Nagar is about 10 minutes from Rani Kamlapati station and about 15 minutes from the Upper Lake.' },
+      { q: 'Where should I stay for a short Bhopal trip?', a: 'Somewhere central with easy access to the station and the lake side of the city. Danish Nagar is about 10 to 15 minutes from Rani Kamlapati station and 25 to 35 minutes from the Upper Lake.' },
     ],
     body: `Two days is a good amount of time for Bhopal. You can see the lakes, spend time in a museum, eat well in the old city and fit in one short trip out of town, all without rushing.
 
@@ -194,7 +194,7 @@ Staying the night? Our rooms are 10 minutes from the station, and [booking direc
 
 ## Where to stay
 
-Choose somewhere with easy access to the station and to the lake side of the city. From our hotel in **Danish Nagar** it is about 10 minutes to Rani Kamlapati station, 5 to 10 minutes to DB City Mall and about 15 minutes to the Upper Lake. [See our rooms](/rooms) or [book direct](/booking) for the best rate.`,
+Choose somewhere with easy access to the station and to the lake side of the city. From our hotel in **Danish Nagar** it is about 10 to 15 minutes to Rani Kamlapati station, 15 to 20 minutes to DB City Mall and 25 to 35 minutes to the Upper Lake. [See our rooms](/rooms) or [book direct](/booking) for the best rate.`,
   },
   {
     slug: 'famous-food-in-bhopal-and-where-to-try-it',
