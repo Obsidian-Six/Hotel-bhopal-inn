@@ -52,12 +52,12 @@ async function seedDemo(port, log = console.log) {
         return d;
     };
 
-    // Rooms: borrow photos from the live hotel site (read-only), fall back to none
-    let photos = {};
-    try {
-        const live = await fetch('https://api.hotelbhopalinn.com/api/rooms').then(r => r.json());
-        for (const r of live || []) photos[(r.title || '').toLowerCase()] = (r.images || []).map(i => /^https?:/.test(i) ? i : `https://api.hotelbhopalinn.com${i.startsWith('/') ? '' : '/'}${i}`);
-    } catch (e) { }
+    // Rooms: stock photos shipped with the demo website (frontend/demo/public/photos)
+    const photos = {
+        'double deluxe room': ['/photos/room-double.webp', '/photos/room-double-2.webp'],
+        'balcony deluxe room': ['/photos/room-balcony.webp', '/photos/bathroom.webp'],
+        'super deluxe room': ['/photos/room-super.webp', '/photos/room-super-2.webp']
+    };
     const TYPES = [
         { title: 'Deluxe Room', category: 'Deluxe', price: 1499, units: ['101', '102', '103', '104', '105', '106'], bed: 'Queen Bed', photo: 'double deluxe room' },
         { title: 'Balcony Deluxe Room', category: 'Balcony Deluxe', price: 1999, units: ['201', '202', '203', '204', '205'], bed: 'King Bed', photo: 'balcony deluxe room' },

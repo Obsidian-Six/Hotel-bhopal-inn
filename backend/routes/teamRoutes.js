@@ -75,7 +75,7 @@ const outI = i => ({ id: String(i._id), category: i.category, date: i.date, by_n
 // Settings for the staff link and the owner page (no secrets)
 router.get('/config', async (req, res) => {
     try {
-        res.json({ config: { hotel_name: 'Hotel Bhopal Inn', rooms: await roomNumbers(), team_schedule: T.SCHEDULE, team_sheet_due: T.SHEET_DUE, team_grace_min: T.GRACE_MIN,
+        res.json({ config: { hotel_name: process.env.DEMO_MODE === 'on' ? 'Demo Hotel' : 'Hotel Bhopal Inn', rooms: await roomNumbers(), team_schedule: T.SCHEDULE, team_sheet_due: T.SHEET_DUE, team_grace_min: T.GRACE_MIN,
             team_people: T.PEOPLE, issue_types: T.ISSUE_TYPES, money_tolerance: T.MONEY_TOLERANCE } });
     } catch (e) { bad(res, e.message, 500); }
 });

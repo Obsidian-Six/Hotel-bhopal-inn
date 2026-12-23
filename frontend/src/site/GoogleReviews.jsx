@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Reveal } from './ui';
 import { GOOGLE_RATING, GOOGLE_REVIEWS } from './hotel';
+import { IS_DEMO } from '@/lib/demo';
 
 // Guest reviews laid out like Google's own review cards, so guests recognise them at a glance.
 // Live reviews from /api/reviews are used when the Google key is set up; otherwise the saved ones.
@@ -78,6 +79,7 @@ const ReviewCard = ({ r }) => {
 };
 
 const GoogleReviews = ({ live }) => {
+  if (IS_DEMO) return null; // real guests' words, not to be shown as the demo hotel's
   const fromApi = Array.isArray(live) && live.length
     ? live.filter((r) => r.text && r.rating >= 4).map((r) => ({ name: r.name, rating: r.rating, text: r.text, when: r.time, photo: r.profile_photo_url }))
     : [];

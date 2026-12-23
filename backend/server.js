@@ -80,7 +80,8 @@ const MONGO_URI = process.env.MONGO_URI;
 mongoose.connect(MONGO_URI)
     .then(() => {
         console.log('MongoDB Connected');
-        require('./utils/blogSeed')().catch((e) => console.error('[blog] seed failed', e.message));
+        // The starter articles are about the real hotel, so the demo copy starts without them
+        if (process.env.DEMO_MODE !== 'on') require('./utils/blogSeed')().catch((e) => console.error('[blog] seed failed', e.message));
     })
     .catch(err => console.log('MongoDB Connection Error:', err));
 

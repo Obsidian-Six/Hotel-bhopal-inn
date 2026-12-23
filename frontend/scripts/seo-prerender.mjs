@@ -10,6 +10,9 @@ import { HOTEL, PHOTOS } from '../src/site/hotel.js';
 import { hotelSchema } from '../src/site/schema.js';
 import { PAGES, ogImage } from '../src/site/seoPages.js';
 
+// The demo copy is hidden from search engines and has no public pages to describe.
+if (process.env.VITE_DEMO === 'on') process.exit(0);
+
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dist = join(root, 'dist');
 const shell = readFileSync(join(dist, 'index.html'), 'utf8');
