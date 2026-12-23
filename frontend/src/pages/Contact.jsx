@@ -7,8 +7,8 @@ import { PageHero, Reveal, SectionIntro, WhatsAppIcon } from '@/site/ui';
 import { HOTEL, PHOTOS, addressLine, waLink } from '@/site/hotel';
 
 const ROUTES = [
-  ['From Rani Kamlapati Railway Station', 'About 10 minutes by auto-rickshaw or cab.'],
-  ['From Raja Bhoj Airport', 'Around 18 km. A prepaid taxi or app cab takes about 25 to 30 minutes.'],
+  ['From Rani Kamlapati Railway Station', 'About 5 km, 10 to 15 minutes by auto-rickshaw or cab.'],
+  ['From Raja Bhoj Airport', 'About 22 km by road. A prepaid taxi or app cab takes about 40 to 50 minutes, depending on traffic.'],
   ['From ISBT bus stand', 'About a 15-minute drive. Local transport is available day and night.'],
 ];
 

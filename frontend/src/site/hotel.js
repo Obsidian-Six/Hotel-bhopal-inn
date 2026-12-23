@@ -105,12 +105,13 @@ export const PHOTOS = {
 };
 
 export const NEARBY = [
-  { place: 'Rani Kamlapati Railway Station', time: '10 min' },
-  { place: 'DB City Mall', time: '5–10 min' },
-  { place: 'Bharat Bhavan', time: '10 min' },
-  { place: 'Upper Lake (Bada Talab)', time: '15 min' },
-  { place: 'Van Vihar National Park', time: '15–20 min' },
-  { place: 'Raja Bhoj Airport', time: '25–30 min' },
+  // Road distance from Danish Nagar (OpenStreetMap routing, Dec 2026) and a usual city-traffic time.
+  { place: 'Rani Kamlapati Railway Station', time: '5 km · 10–15 min' },
+  { place: 'DB City Mall', time: '7 km · 15–20 min' },
+  { place: 'Bharat Bhavan', time: '11 km · 25–30 min' },
+  { place: 'Upper Lake (Bada Talab)', time: '13 km · 25–35 min' },
+  { place: 'Van Vihar National Park', time: '16 km · 35–40 min' },
+  { place: 'Raja Bhoj Airport', time: '22 km · 40–50 min' },
 ];
 
 // Owner's offer (Dec 2026): free breakfast on every room booked on this website. Shown in the top bar,
@@ -144,7 +145,7 @@ export const FAQS = [
   },
   {
     q: 'How far is the hotel from Rani Kamlapati Railway Station?',
-    a: 'About 10 minutes by auto-rickshaw or cab. Raja Bhoj Airport is about 25 to 30 minutes away.',
+    a: 'About 5 km, which is 10 to 15 minutes by auto-rickshaw or cab. Raja Bhoj Airport is about 22 km away, 40 to 50 minutes depending on traffic.',
   },
   {
     q: 'Can I pay at the hotel?',

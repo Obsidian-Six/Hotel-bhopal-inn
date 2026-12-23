@@ -15,7 +15,7 @@ celebration enquiries, and tier C brings readers who then see our rooms.
 
 ### Tier A: stay (bookings)
 - [x] hotel near rani kamlapati railway station (stay)
-- [ ] cheap hotels near rani kamlapati railway station / hotel near rani kamlapati railway station under 1000 (stay). Don't quote a price; explain direct-booking discounts and link /booking
+- [x] cheap hotels near rani kamlapati railway station / hotel near rani kamlapati railway station under 1000 (stay). Don't quote a price; explain direct-booking discounts and link /booking
 - [ ] couple friendly hotel in bhopal (stay). Use only the policy the owner confirms (valid photo ID for every adult guest). Never mention "unmarried" unless the owner approves the wording
 - [ ] hotel near aiims bhopal / accommodation near aiims bhopal (stay). Write for patients' families: calm, practical. The distance must be checked on Google Maps first
 - [ ] hotel near db mall bhopal (stay)
@@ -77,7 +77,7 @@ celebration enquiries, and tier C brings readers who then see our rooms.
 - Meal plans on the website: room with free breakfast, or free breakfast plus dinner (extra). Bookings on other travel websites follow that website's meal plan. Kitchen serves breakfast, thalis, main course, biryani, snacks and drinks to rooms.
 - Celebrations: birthday room decoration from ₹499. Rooftop candlelight dinner. Family hall for up to 80 guests with veg catering. The hall is NOT air-conditioned, so never say it is. Events WhatsApp/phone: +91 96302 52729.
 - Front desk: +91 62672 76957 (also WhatsApp), open 24 hours. Google rating 4.8, MakeMyTrip rating 4.2.
-- Travel times from the hotel: Rani Kamlapati station about 10 min, DB City Mall 5 to 10 min, Bharat Bhavan about 10 min, Upper Lake about 15 min, Van Vihar 15 to 20 min, Raja Bhoj Airport 25 to 30 min.
+- Travel from the hotel (road distance from Danish Nagar, usual city traffic): Rani Kamlapati station about 5 km, 10 to 15 min ("about 10 minutes" is fine for off-peak); DB City Mall about 7 km, 15 to 20 min; Bharat Bhavan about 11 km, 25 to 30 min; Upper Lake about 13 km, 25 to 35 min; Van Vihar about 16 km, 35 to 40 min; Raja Bhoj Airport about 22 km, 40 to 50 min. Never write shorter times than these.
 
 ## Writing rules
 
