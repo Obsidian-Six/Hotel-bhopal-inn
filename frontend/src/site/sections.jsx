@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Check, ArrowUpRight, Coffee, Star, BedDouble, Users, Eye } from 'lucide-react';
 import { Reveal, RevealImg, SectionIntro } from './ui';
 import { HOTEL, NEARBY, PHOTOS, BREAKFAST_OFFER, PLATFORM_RATINGS, mediaUrl, isWebImage, waLink, roomTags } from './hotel';
+import { IS_DEMO } from '@/lib/demo';
 import { GoogleG } from './GoogleReviews';
 import { roomPath } from './seoPages';
 import StaySearchBar from '@/components/booking/StaySearchBar';
@@ -25,7 +26,7 @@ const PlatformMark = ({ r }) => (r.key === 'google'
   ? <GoogleG className="h-7 w-7" />
   : <span className="grid h-7 min-w-7 place-items-center rounded-md bg-ink px-1.5 text-[11px] font-bold tracking-wide text-ivory">{r.name.split(/(?=[A-Z])/).map((w) => w[0]).join('')}</span>);
 
-export const RatingsStrip = ({ className = '' }) => (
+export const RatingsStrip = ({ className = '' }) => !IS_DEMO && (
   <section aria-label="Guest ratings" className={`border-b border-line bg-ivory ${className}`}>
     <div className="wrap flex flex-wrap items-center justify-center gap-x-10 gap-y-4 py-5 sm:py-6">
       <p className="eyebrow w-full text-center sm:w-auto">Rated by our guests</p>
