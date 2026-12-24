@@ -546,9 +546,9 @@ function installSteps(b) {
   if (b === 'ios-other') return ['Tap the <b>Share</b> button (square with an arrow going up) next to the address.', 'Slide the list up and tap <b>Add to Home Screen</b>.', 'Tap <b>Add</b>. If you do not see it, copy the link below and open it in <b>Safari</b>.'];
   if (b === 'ios-inapp') return ['This page is open inside another app, so it cannot be added from here. Tap <b>Copy link</b> below.', 'Open <b>Safari</b>, paste the link in the address bar and open it.', 'Tap <b>Add app to this phone</b> there and follow the steps.'];
   if (b === 'samsung') return ['Tap the <b>three lines ☰</b> at the bottom right.', 'Tap <b>Add page to</b> (or <b>Add to</b>), then <b>Home screen</b>.', 'Tap <b>Add</b>.'];
-  if (b === 'chrome') return ['Tap the <b>three dots ⋮</b> at the top right.', 'Tap <b>Add to Home screen</b> or <b>Install app</b>, then <b>Install</b>.', 'Not in the list? The link may have opened inside WhatsApp. Tap <b>Open in Chrome</b> below and try again.'];
+  if (b === 'chrome') return ['Tap the <b>three dots ⋮</b> at the top right.', '<b>Slide the menu up</b> to see the rest of the list. Tap <b>Add to Home screen</b> or <b>Install app</b>, then <b>Install</b>.', 'Not in the list? The link may have opened inside WhatsApp. Tap <b>Open in Chrome</b> below and try again.'];
   if (b === 'computer') return ['Open this same link on your phone, then tap <b>Add app to this phone</b>.'];
-  return ['Tap <b>Open in Chrome</b> below. If nothing happens, tap <b>Copy link</b>, open <b>Chrome</b> and paste it there.', 'Tap the <b>three dots ⋮</b> at the top right.', 'Tap <b>Add to Home screen</b> or <b>Install app</b>, then <b>Install</b>.'];
+  return ['Tap <b>Open in Chrome</b> below. If nothing happens, tap <b>Copy link</b>, open <b>Chrome</b> and paste it there.', 'Tap the <b>three dots ⋮</b> at the top right.', '<b>Slide the menu up</b> to see the rest of the list. Tap <b>Add to Home screen</b> or <b>Install app</b>, then <b>Install</b>.'];
 }
 // The address to open in another browser. Staff on the team link need its key, or they would be asked for a PIN there.
 const appUrl = () => location.origin + location.pathname + (S.me && S.me.role === 'team' && ls.get('teamKey') ? '?t=' + encodeURIComponent(ls.get('teamKey')) : '');

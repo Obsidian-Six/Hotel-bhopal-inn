@@ -1,5 +1,5 @@
 // Daily Ops service worker: keeps the app working without internet.
-const CACHE = 'daily-ops-v13';
+const CACHE = 'daily-ops-v14';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
