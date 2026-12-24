@@ -525,13 +525,50 @@ function banner() {
   return h;
 }
 let installEvt = null;
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (S.cfg && S.view !== 'form') render(); });
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (S.cfg && !S.me && !S.pick) render(); });
+const isInstalled = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+// Which phone and browser is this? "Add to Home Screen" is in a different place in each one.
+function phoneBrowser() {
+  const u = navigator.userAgent;
+  const inApp = /FBAN|FBAV|Instagram|WhatsApp|Telegram|Line\/|; wv\)/i.test(u);
+  if (/iphone|ipad|ipod/i.test(u) || (/macintosh/i.test(u) && navigator.maxTouchPoints > 1)) {
+    if (inApp || !/safari\//i.test(u)) return 'ios-inapp';
+    return /CriOS|FxiOS|EdgiOS|OPiOS/i.test(u) ? 'ios-other' : 'ios-safari';
+  }
+  if (!/android/i.test(u)) return 'computer';
+  if (inApp) return 'android-inapp';
+  if (/SamsungBrowser/i.test(u)) return 'samsung';
+  return /Chrome\//i.test(u) && !/EdgA|OPR\/|Firefox|MiuiBrowser|VivoBrowser|HeyTapBrowser|UCBrowser/i.test(u) ? 'chrome' : 'android-other';
+}
+function installSteps(b) {
+  if (b === 'ios-safari') return ['Tap the <b>three dots •••</b> at the bottom right, next to the address, then tap <b>Share</b>. On older iPhones, tap the <b>Share</b> button (square with an arrow going up) at the bottom.',
+    'Slide the list up and tap <b>Add to Home Screen</b>. If you do not see it, tap <b>View More</b> or <b>More</b> first.', 'Tap <b>Add</b>. The Daily Ops icon is now on your phone.'];
+  if (b === 'ios-other') return ['Tap the <b>Share</b> button (square with an arrow going up) next to the address.', 'Slide the list up and tap <b>Add to Home Screen</b>.', 'Tap <b>Add</b>. If you do not see it, copy the link below and open it in <b>Safari</b>.'];
+  if (b === 'ios-inapp') return ['This page is open inside another app, so it cannot be added from here. Tap <b>Copy link</b> below.', 'Open <b>Safari</b>, paste the link in the address bar and open it.', 'Tap <b>Add app to this phone</b> there and follow the steps.'];
+  if (b === 'samsung') return ['Tap the <b>three lines ☰</b> at the bottom right.', 'Tap <b>Add page to</b> (or <b>Add to</b>), then <b>Home screen</b>.', 'Tap <b>Add</b>.'];
+  if (b === 'chrome') return ['Tap the <b>three dots ⋮</b> at the top right.', 'Tap <b>Add to Home screen</b> or <b>Install app</b>, then <b>Install</b>.', 'Not in the list? The link may have opened inside WhatsApp. Tap <b>Open in Chrome</b> below and try again.'];
+  if (b === 'computer') return ['Open this same link on your phone, then tap <b>Add app to this phone</b>.'];
+  return ['Tap <b>Open in Chrome</b> below. The app opens in Chrome.', 'Tap the <b>three dots ⋮</b> at the top right.', 'Tap <b>Add to Home screen</b> or <b>Install app</b>, then <b>Install</b>.'];
+}
+// The address to open in another browser. Staff on the team link need its key, or they would be asked for a PIN there.
+const appUrl = () => location.origin + location.pathname + (S.me && S.me.role === 'team' && ls.get('teamKey') ? '?t=' + encodeURIComponent(ls.get('teamKey')) : '');
+const chromeUrl = () => 'intent://' + appUrl().replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(appUrl()) + ';end';
 function installHint() {
-  if (DEMO) return '';
-  if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) return '';
-  if (installEvt) return `<button class="btn block" data-act="install">Install app on this phone</button>`;
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  return `<p class="hint center">${ios ? 'To install: tap the Share button, then “Add to Home Screen”.' : 'To install: open the browser menu (⋮), then “Add to Home screen” or “Install app”.'}</p>`;
+  if (DEMO || isInstalled() || (!installEvt && phoneBrowser() === 'computer')) return '';
+  if (!S.installOpen) return `<button class="btn block install-btn" data-act="install">📲 Add app to this phone</button>`;
+  const b = phoneBrowser();
+  return `<section class="card install"><div class="row-between"><h2 class="h2">Add app to this phone</h2><button class="link-btn" data-act="installclose">Close</button></div>
+    <ol>${installSteps(b).map(x => `<li>${x}</li>`).join('')}</ol>
+    ${S.me && S.me.role !== 'team' && /^ios/.test(b) ? '<p class="hint">The first time you open the new icon, enter your PIN once more.</p>' : ''}
+    <div class="row-gap">${/^ios|computer/.test(b) ? '' : `<a class="btn sm" href="${esc(chromeUrl())}">Open in Chrome</a> `}<button class="btn sm" data-act="installcopy">Copy link</button></div></section>`;
+}
+// An icon made from the staff link must keep the link's key: an iPhone gives the icon its own empty storage.
+function syncManifest() {
+  const l = document.querySelector('link[rel="manifest"]');
+  if (!l || DEMO) return;
+  const k = S.me && S.me.role === 'team' && ls.get('teamKey');
+  const href = k ? 'api.php?a=manifest&k=' + encodeURIComponent(k) : 'manifest.webmanifest';
+  if (l.getAttribute('href') !== href) l.setAttribute('href', href);
 }
 
 // ---------- login ----------
@@ -549,10 +586,9 @@ function renderLogin() {
       <div class="staff-grid">${g.list.map(s => `<button class="staff-btn" data-act="pick" data-id="${esc(s.id)}">${esc(s.name)}</button>`).join('')}</div>`).join('');
   }
   app.innerHTML = `<header class="top"><div class="top-l"><div class="brand">${esc(S.cfg.hotel_name)}</div><div class="who">Daily Ops</div></div></header>
-    <main class="wrap narrow">${banner()}${body}
+    <main class="wrap narrow">${banner()}${S.pick ? '' : installHint()}${body}
     ${(DEMO || S.cfg.demo) ? `<p class="hint demo-note">Demo with sample data — PIN for everyone is <b>1234</b>. Log in as <b>Owner</b> to see the dashboard, or as any staff member to fill an EOD.</p>` : ''}
-    ${S.teamErr ? `<p class="err">${esc(S.teamErr)}</p>` : '<p class="hint center">Staff sending team updates: open the staff link the owner sent you. No PIN needed.</p>'}
-    ${installHint()}</main>`;
+    ${S.teamErr ? `<p class="err">${esc(S.teamErr)}</p>` : '<p class="hint center">Staff sending team updates: open the staff link the owner sent you. No PIN needed.</p>'}</main>`;
   if (S.pick) { const p = document.getElementById('pin'); p && p.focus(); }
 }
 
@@ -603,11 +639,11 @@ function renderStaffHome() {
     const cards = only === 'Day' ? card(`Day shift · ${fmtDate(t)}`, 'Morning to 8 PM — submit by 8:00 PM', dd, t, 'Day', true)
       : only === 'Night' ? card(`Night shift · ${fmtDate(nightDate)} 8 PM → morning`, 'Submit when your night duty ends. Write your name in the form.', dn, nightDate, 'Night', true)
       : (dayFirst ? dayCard + nightCard : nightCard + dayCard);
-    app.innerHTML = `${header()}<main class="wrap narrow">${banner()}${teamCardHtml()}${cards}${compBtn}${recent}${installHint()}</main>`;
+    app.innerHTML = `${header()}<main class="wrap narrow">${banner()}${installHint()}${teamCardHtml()}${cards}${compBtn}${recent}</main>`;
     return;
   }
   const dt = doneOn(t), dy = doneOn(y);
-  app.innerHTML = `${header()}<main class="wrap narrow">${banner()}${teamCardHtml()}
+  app.innerHTML = `${header()}<main class="wrap narrow">${banner()}${installHint()}${teamCardHtml()}
     <section class="card hero ${dt ? 'ok' : 'due'}">
       <div class="eyebrow">${fmtDate(t)} · Today</div>
       ${dt ? `<div class="big">EOD submitted ✓</div><div class="muted">at ${fmtTime(dt.created_at)}${isQueued(dt) ? ' · saved on phone, waiting to upload' : ''}</div>`
@@ -615,7 +651,7 @@ function renderStaffHome() {
       <button class="btn ${dt ? '' : 'primary'} block lg" data-act="fill" data-date="${t}">${dt ? 'Submit a correction' : "Fill today's EOD"}</button>
     </section>
     ${!dy ? `<section class="card row-between"><div><b>Yesterday · ${fmtDate(y)}</b><div class="muted sm">No EOD found</div></div><button class="btn" data-act="fill" data-date="${y}">Fill now</button></section>` : ''}
-    ${compBtn}${myRecordHtml()}${recent}${installHint()}</main>`;
+    ${compBtn}${myRecordHtml()}${recent}</main>`;
 }
 
 // ---------- staff form ----------
@@ -1449,7 +1485,7 @@ function renderTeamHome() {
       <span class="muted sm">${last ? `Last: ${fmtTime(last.created_at)} by ${esc(last.by_name)}` : 'Nothing yet today'}</span></button>`;
   }).join('');
   const feed = ups.filter(u => u.date === t).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 12);
-  app.innerHTML = `${teamHeader()}<main class="wrap narrow">${banner()}
+  app.innerHTML = `${teamHeader()}<main class="wrap narrow">${banner()}${installHint()}
     <p class="muted">Pick what you are updating. Anyone on duty can fill any section, for example front desk can fill housekeeping or food bills.</p>
     <div class="cat-grid">${tiles}</div>
     <button class="btn primary block lg" data-act="tform" data-k="issue">⚠ Report a problem (maintenance, water, room)</button>
@@ -1458,7 +1494,6 @@ function renderTeamHome() {
       ${open.length ? open.map(i => issueRow(i, false)).join('') : '<p class="all-good">No open problems.</p>'}</section>
     <section class="card"><h2 class="h2">Today's updates</h2>
       ${feed.length ? `<ul class="plain">${feed.map(u => `<li class="row-between"><span>${CAT[u.category].icon} ${esc(teamTitle(u))}<div class="muted sm">${esc(u.by_name)}</div></span><span class="muted sm">${fmtTime(u.created_at)} ${u.queued ? '<span class="chip blue">Waiting to upload</span>' : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing yet today.</p>'}</section>
-    ${installHint()}
     <p class="center">${S.me.role === 'team' ? '<button class="link-btn" data-act="texit">Leave the team link on this phone</button>' : '<button class="link-btn" data-act="tleave">‹ Back to my reports</button>'}</p></main>`;
 }
 function teamTitle(u) {
@@ -1834,6 +1869,7 @@ async function submitBook(force) {
 }
 function render() {
   if (!S.cfg) return;
+  syncManifest();
   if (!S.me) renderLogin();
   else if (S.view === 'tfix' && S.tfix) renderIssueFix();
   else if (S.me.role === 'team' || (S.inTeam && S.me.role !== 'admin')) (S.view === 'tform' && S.form ? renderTeamForm : S.view === 'tcat' && S.tcat ? renderTeamCat : renderTeamHome)();
@@ -1985,7 +2021,17 @@ const ACT = {
   roomsclear: () => { S.form.data.rooms = {}; saveDraft(); render(); },
   rmphoto: t => { S.form.photos.splice(Number(t.dataset.i), 1); saveDraft(); render(); },
   sync: () => sync(),
-  install: async () => { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (e) {} installEvt = null; render(); },
+  install: async () => {
+    if (!installEvt) { S.installOpen = true; return render(); }
+    const ev = installEvt; installEvt = null;
+    try { ev.prompt(); await ev.userChoice; } catch (e) { S.installOpen = true; }
+    render();
+  },
+  installclose: () => { S.installOpen = false; render(); },
+  installcopy: async () => {
+    try { await navigator.clipboard.writeText(appUrl()); toast('Link copied'); }
+    catch (e) { window.prompt('Copy this link', appUrl()); }
+  },
   refresh: () => (S.view === 'month' ? loadMonth() : loadDay()),
   day: t => { const n = addDays(S.date, Number(t.dataset.d)); if (n > today()) return; S.date = n; S.day = null; loadDay(); },
   month: () => { S.view = 'month'; S.month = S.date.slice(0, 7); loadMonth(); },
@@ -2099,6 +2145,7 @@ app.addEventListener('change', async e => {
 });
 
 // ================= start =================
+const OLD_LINK = 'This staff link is old. Ask the owner for the new link, open it, and add the app to your phone again.';
 async function boot() {
   try { S.cfg = (await API.config()).config; }
   catch (e) { app.innerHTML = `<div class="boot">Could not load the app. ${esc(e.message)}<br><br><button class="btn" onclick="location.reload()">Try again</button></div>`; return; }
@@ -2109,10 +2156,15 @@ async function boot() {
   if (urlKey) { ls.set('teamKey', urlKey); history.replaceState(null, '', location.pathname); }
   try { S.me = (await API.me()).me; if (S.me) ls.set('me', S.me); else ls.del('me'); }
   catch (e) { S.me = e instanceof NetErr ? ls.get('me') : null; }
+  // Opened from a Home Screen icon made from the staff link. Only used when nobody is logged in on this icon.
+  const iconKey = new URLSearchParams(location.search).get('k');
+  if (iconKey && !ls.get('teamKey') && ls.get('oldKey') !== iconKey) ls.set('teamKey', iconKey);
+  if (iconKey && ls.get('oldKey') === iconKey && !S.me && !ls.get('teamKey')) S.teamErr = OLD_LINK;
+  if (iconKey) history.replaceState(null, '', location.pathname);
   const tk = ls.get('teamKey');
   if (tk && API.teamJoin && (urlKey || !S.me)) {
     try { S.me = (await API.teamJoin(tk)).me; ls.set('me', S.me); }
-    catch (e) { if (!(e instanceof NetErr)) { ls.del('teamKey'); S.teamErr = e.message; if (S.me && S.me.role === 'team') S.me = null; } }
+    catch (e) { if (!(e instanceof NetErr)) { if (e.status === 401) { ls.del('teamKey'); ls.set('oldKey', tk); } S.teamErr = e.message; if (S.me && S.me.role === 'team') S.me = null; } }
   }
   S.queue = await Store.queued().catch(() => []);
   if (S.me) await afterLogin(); else render();
