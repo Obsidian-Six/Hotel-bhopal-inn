@@ -12,7 +12,7 @@ const Room = require('../models/Room');
 const RoomUnit = require('../models/RoomUnit');
 const Booking = require('../models/Booking');
 const DailyInventory = require('../models/DailyInventory');
-const { applySmartPrices, getSettings, mrpFor } = require('./smartPricing');
+const { applySmartPrices, getSettings, mrpFor, websiteRate } = require('./smartPricing');
 
 // Meal plans: extra per room per night on top of the room rate.
 // Offer (Dec 2026): breakfast is free on every booking made on our own website. Room only is not sold
@@ -107,7 +107,7 @@ async function loadInventory(nights, { roomIds } = {}) {
             const booked = stays.filter(s => s.cat === id && s.from <= night && s.to > night).length;
             const free = closed ? 0 : Math.max(0, sellable - booked - blocked - repair);
             const manual = !!(o && o.price !== null && o.price !== undefined);
-            const price = manual ? Number(o.price) : Number(room.details?.startingPrice) || 0;
+            const price = manual ? Number(o.price) : websiteRate(room);
             row[id] = { price, priceSource: manual ? 'manual' : 'standard', free, closed, booked, blocked, rooms: physical };
             hotelRooms += physical;
             hotelUsed += booked + blocked + repair;

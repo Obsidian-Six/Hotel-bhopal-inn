@@ -61,6 +61,10 @@ const decrypt = (text) => {
 const keyFromEnv = () => !!(process.env.SERPAPI_KEY || '').trim();
 const apiKey = (s) => (process.env.SERPAPI_KEY || '').trim() || decrypt(s?.apiKeyEnc);
 
+// The room's standard rate on our website: its website price if one is set, otherwise the normal nightly rate
+// (which the front desk keeps using).
+const websiteRate = (room) => Number(room?.details?.websitePrice) || Number(room?.details?.startingPrice) || 0;
+
 // ---------- the pricing rule (pure, so it is easy to test) ----------
 // The crossed-out price shown above the selling price (rounded up to ₹100). 0 = none.
 function mrpFor(price, s) {
@@ -112,12 +116,13 @@ async function applySmartPrices({ nights, rooms, grid, hotel }) {
             const id = String(room._id);
             const cell = grid[night][id];
             if (!cell || cell.priceSource === 'manual') continue;
-            const standard = Number(room.details?.startingPrice) || 0;
+            const standard = websiteRate(room);
             if (!standard) continue;
+            const usual = Number(room.details?.startingPrice) || standard;
             const typeOcc = cell.rooms ? ((cell.booked + (cell.blocked || 0)) / cell.rooms) * 100 : 0;
             const occupancy = Math.max(typeOcc, hotelOcc);
             const d = decidePrice({
-                standard, gap: Number.isFinite(cheapest) ? standard - cheapest : 0,
+                standard, gap: Number.isFinite(cheapest) ? usual - cheapest : 0,
                 floor: floorFor(s, id, standard), market: m ? m.lowest : null, occupancy, settings: s,
             });
             cell.price = d.price;
@@ -253,6 +258,6 @@ function startSmartPricing(app) {
 
 module.exports = {
     getSettings, clearCache, encrypt, apiKey, keyFromEnv,
-    decidePrice, floorFor, applySmartPrices, tidy, mrpFor,
+    websiteRate, decidePrice, floorFor, applySmartPrices, tidy, mrpFor,
     findHotel, refreshMarket, startSmartPricing, FLOOR_SHARE,
 };
