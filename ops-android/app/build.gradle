@@ -1,0 +1,29 @@
+plugins { id 'com.android.application' version '8.13.0' }
+
+// The signing key is not in the repository. Pass its folder with -PkeyDir=/path (daily-ops.keystore + keystore.properties).
+def keyDir = findProperty('keyDir')
+def keys = new Properties()
+if (keyDir) file("$keyDir/keystore.properties").withInputStream { keys.load(it) }
+
+android {
+    namespace 'com.hotelbhopalinn.dailyops'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.hotelbhopalinn.dailyops'
+        minSdk 23
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+    }
+    if (keyDir) {
+        signingConfigs { release {
+            storeFile file("$keyDir/daily-ops.keystore")
+            storePassword keys.storePassword
+            keyAlias keys.keyAlias
+            keyPassword keys.storePassword
+        } }
+    }
+    buildTypes { release { minifyEnabled true; shrinkResources true
+        if (keyDir) signingConfig signingConfigs.release } }
+}
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.2' }
