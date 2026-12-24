@@ -60,6 +60,12 @@ button, input, textarea { font: inherit; color: inherit; }
 .banner.amber { background: var(--amber-bg); color: var(--amber); }
 .banner.blue { background: var(--blue-bg); color: var(--blue); }
 
+/* add to home screen */
+.install-btn { margin: 0 0 12px; border-color: var(--brand); color: var(--brand); }
+.install ol { margin: 0 0 10px; padding-left: 22px; }
+.install li { margin: 8px 0; }
+.install a.btn { color: var(--ink); }
+
 /* login */
 .grp-label { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; margin: 16px 0 6px; }
 .staff-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }

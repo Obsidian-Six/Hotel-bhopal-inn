@@ -205,6 +205,15 @@ case 'config':
             : ['fd_am' => [], 'fd_pm' => [], 'supervisor' => [], 'housekeeping' => [], 'kitchen' => []],
     ]]);
 
+case 'manifest':
+    // App icon details for phones on the staff link. The icon opens with the key, so staff are not asked for a PIN.
+    $k = preg_replace('/[^a-zA-Z0-9]/', '', (string)($_GET['k'] ?? ''));
+    $mf = json_decode((string)file_get_contents(__DIR__ . '/manifest.webmanifest'), true);
+    if (!is_array($mf)) fail('App details not found', 500);
+    $mf['id'] = '/';
+    if ($k !== '') $mf['start_url'] = './?k=' . $k;
+    out($mf);
+
 case 'me':
     $m = me();
     out(['me' => $m ? pub_staff($m) : null]);
