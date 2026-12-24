@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:label="Daily Ops" android:icon="@mipmap/ic_launcher" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:allowBackup="false">
+    <application android:label="Daily Ops" android:icon="@mipmap/ic_launcher" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:allowBackup="false"
+        android:manageSpaceActivity="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity">
         <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
         <!-- Opens ops.hotelbhopalinn.com full screen in the phone's browser engine (Trusted Web Activity).
              Logins are shared with Chrome. Website changes show in the app with no new app file. -->
@@ -12,6 +13,10 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity>
+        <!-- The library switches this one on at every start and crashes if it is not declared. -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity" android:exported="false">
+            <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="https://ops.hotelbhopalinn.com/" />
         </activity>
     </application>
 </manifest>
