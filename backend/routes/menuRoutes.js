@@ -22,7 +22,7 @@ const upload = multer({ storage });
 // Categories
 router.get('/categories', async (req, res) => {
     try {
-        const categories = await Category.find();
+        const categories = await Category.find().sort({ order: 1, _id: 1 });
         res.json(categories);
     } catch (err) {
         res.status(500).json({ message: err.message });
@@ -60,9 +60,10 @@ router.delete('/categories/:id', protect, admin, async (req, res) => {
 });
 
 // Items
+// Hidden dishes are left out unless ?all=1 (the admin's menu page).
 router.get('/items', async (req, res) => {
     try {
-        const items = await MenuItem.find().populate('category');
+        const items = await MenuItem.find(req.query.all === '1' ? {} : { hidden: { $ne: true } }).sort({ order: 1, _id: 1 }).populate('category');
         res.json(items);
     } catch (err) {
         res.status(500).json({ message: err.message });
@@ -100,7 +101,7 @@ router.put('/items/:id', protect, admin, upload.single('picture'), async (req, r
 router.delete('/items/:id', protect, admin, async (req, res) => {
     try {
         const item = await MenuItem.findById(req.params.id);
-        if (item && fs.existsSync(path.join(__dirname, '..', item.picture))) {
+        if (item && item.picture && fs.existsSync(path.join(__dirname, '..', item.picture))) {
             fs.unlinkSync(path.join(__dirname, '..', item.picture));
         }
         await MenuItem.findByIdAndDelete(req.params.id);
