@@ -31,6 +31,7 @@ const BlogPost = lazy(() => import('@/pages/BlogPost'))
 const TeamStaff = lazy(() => import('@/pages/TeamStaff'))
 const TeamPrint = lazy(() => import('@/pages/TeamPrint'))
 import { IS_DEMO } from '@/lib/demo'
+import { countView, countContactClicks } from '@/lib/visitCount'
 import WhatsAppFloat from '@/components/layout/WhatsAppFloat'
 
 // Shown while a page's code loads: the page colour and a thin spinner, so nothing flashes.
@@ -46,7 +47,10 @@ const ScrollToTop = () => {
 
   useEffect(() => {
     window.scrollTo(0, 0);
+    countView(pathname);
   }, [pathname]);
+
+  useEffect(() => countContactClicks(), []);
 
   return null;
 };
