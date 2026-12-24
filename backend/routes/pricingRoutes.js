@@ -26,7 +26,7 @@ async function serpAccount(key) {
 router.get('/status', protect, admin, async (req, res) => {
     try {
         const s = await sp.getSettings({ fresh: true });
-        const rooms = await Room.find({ isActive: true }).select('title details.startingPrice').lean();
+        const rooms = await Room.find({ isActive: true }).select('title details.startingPrice details.websitePrice').lean();
         const key = sp.apiKey(s);
         let account = null;
         if (key && req.query.account === '1') { try { account = await serpAccount(key); } catch (e) { account = { error: 'Could not reach SerpApi' }; } }
@@ -36,7 +36,7 @@ router.get('/status', protect, admin, async (req, res) => {
             keyIn: key ? (sp.keyFromEnv() ? 'server' : 'admin') : '',
             account,
             rooms: rooms.map(r => {
-                const standard = Number(r.details?.startingPrice) || 0;
+                const standard = sp.websiteRate(r);
                 const set = (s.floors || []).find(f => String(f.roomCategory) === String(r._id));
                 return { _id: r._id, title: r.title, standard, floor: sp.floorFor(s, r._id, standard), floorSet: !!(set && set.price > 0) };
             }),
@@ -137,7 +137,7 @@ router.get('/board', protect, admin, async (req, res) => {
         rooms.sort((a, b) => (Number(a.details?.startingPrice) || 0) - (Number(b.details?.startingPrice) || 0));
         res.json({
             from, today, enabled: s.enabled,
-            rooms: rooms.map(r => ({ _id: r._id, title: r.title, standard: Number(r.details?.startingPrice) || 0 })),
+            rooms: rooms.map(r => ({ _id: r._id, title: r.title, standard: sp.websiteRate(r) })),
             nights: nights.map(d => {
                 const m = byDate[d];
                 const cells = rooms.map(r => {

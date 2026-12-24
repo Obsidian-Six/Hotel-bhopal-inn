@@ -19,6 +19,7 @@ const RoomManagement = () => {
   const [amenities, setAmenities] = useState('');
   const [tags, setTags] = useState('');
   const [startingPrice, setStartingPrice] = useState('');
+  const [websitePrice, setWebsitePrice] = useState('');
   const [cutPrice, setCutPrice] = useState('');
   const [maxOccupancy, setMaxOccupancy] = useState('');
   const [bedType, setBedType] = useState('');
@@ -68,6 +69,7 @@ const RoomManagement = () => {
     setAmenities('');
     setTags('');
     setStartingPrice('');
+    setWebsitePrice('');
     setCutPrice('');
     setMaxOccupancy('');
     setBedType('');
@@ -90,6 +92,7 @@ const RoomManagement = () => {
     setAmenities(room.amenities.join(', '));
     setTags(room.tags.join(', '));
     setStartingPrice(room.details?.startingPrice || '');
+    setWebsitePrice(room.details?.websitePrice || '');
     setCutPrice(room.details?.cutPrice || '');
     setMaxOccupancy(room.details?.maxOccupancy || '');
     setBedType(room.details?.bedType || '');
@@ -120,6 +123,7 @@ const RoomManagement = () => {
     formData.append('replaceImages', replaceImages);
     formData.append('details', JSON.stringify({
       startingPrice: Number(startingPrice),
+      websitePrice: Number(websitePrice) || 0,
       cutPrice: Number(cutPrice),
       maxOccupancy,
       bedType,
@@ -262,6 +266,18 @@ const RoomManagement = () => {
                         onChange={(e) => setStartingPrice(e.target.value)}
                         className="w-full bg-[#FDFBF7] border border-[#F1E9DA] p-4 text-xs font-bold text-[#000000] focus:outline-none focus:border-[#BFA37E] transition-colors"
                         required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">Website Rate (₹)</label>
+                      <input 
+                        type="number" 
+                        min="0"
+                        value={websitePrice} 
+                        onChange={(e) => setWebsitePrice(e.target.value)}
+                        placeholder="Same as nightly rate"
+                        title="Price on the hotel website only. The front desk keeps using the nightly rate."
+                        className="w-full bg-[#FDFBF7] border border-[#F1E9DA] p-4 text-xs font-bold text-[#000000] focus:outline-none focus:border-[#BFA37E] transition-colors"
                       />
                     </div>
                     <div>
@@ -467,7 +483,7 @@ const RoomManagement = () => {
                       <h4 className="text-sm font-bold text-[#000000] uppercase tracking-wider">{room.title}</h4>
                       <span className="text-[9px] font-bold text-[#BFA37E] bg-[#FDFBF7] px-2 py-1 uppercase">{room.category}</span>
                     </div>
-                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">₹{room.details?.startingPrice} / Night</p>
+                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">₹{room.details?.startingPrice} / Night{room.details?.websitePrice > 0 && ` · Website ₹${room.details.websitePrice}`}</p>
                   </div>
                 </div>
               ))
