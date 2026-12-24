@@ -1,13 +1,13 @@
 import { Link } from 'react-router-dom';
 import { Reveal } from './ui';
-import { PHOTOS, mediaUrl } from './hotel';
+import { mediaUrl } from './hotel';
 
 // One article in a list: photo, topic, title, summary.
 const PostCard = ({ post }) => (
   <Reveal as="article" className="group flex flex-col">
     <Link to={`/blog/${post.slug}`} className="relative block aspect-[16/10] overflow-hidden rounded-[24px] bg-sand">
       <img
-        src={post.coverImage ? mediaUrl(post.coverImage, 900) : PHOTOS.reception}
+        src={post.coverImage ? mediaUrl(post.coverImage, 900) : '/photos/blog/city-of-lakes.webp'}
         alt={post.coverAlt || post.title}
         loading="lazy"
         className="img-cover transition-transform duration-700 group-hover:scale-[1.04]"

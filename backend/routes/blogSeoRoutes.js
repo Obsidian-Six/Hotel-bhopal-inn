@@ -6,7 +6,7 @@
 const express = require('express');
 const router = express.Router();
 const BlogPost = require('../models/BlogPost');
-const { esc, renderMarkdown, excerptOf, readingMinutes } = require('../utils/blogText');
+const { photoCaption, esc, renderMarkdown, excerptOf, readingMinutes } = require('../utils/blogText');
 
 const SITE = (process.env.PUBLIC_SITE_URL || 'https://hotelbhopalinn.com').replace(/\/+$/, '');
 const FRONTEND = (process.env.FRONTEND_INTERNAL_URL || 'http://hotel-bhopal-frontend').replace(/\/+$/, '');
@@ -94,7 +94,7 @@ router.get('/blog', async (req, res) => {
     ].filter(Boolean);
     const list = posts.map((p) => `<li><h2><a href="/blog/${esc(p.slug)}">${esc(p.title)}</a></h2><p>${esc(excerptOf(p))}</p><p><small>${esc(p.category)} · ${dateIn(p.publishedAt)}</small></p></li>`).join('');
     await page(res, 200,
-        head({ title: BLOG_TITLE, description: BLOG_DESC, path: '/blog', schema }),
+        head({ title: BLOG_TITLE, description: BLOG_DESC, path: '/blog', image: '/photos/blog/taj-ul-masajid-lake.webp', schema }),
         `<h1>Bhopal guide and hotel blog</h1><p>${esc(BLOG_DESC)}</p><ul>${list || '<li>New articles are on the way.</li>'}</ul>${CTA.stay}`);
 });
 
@@ -132,7 +132,7 @@ router.get('/blog/:slug', async (req, res) => {
     const faqs = post.faqs?.length ? `<section><h2>Questions and answers</h2>${post.faqs.map((f) => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('')}</section>` : '';
     await page(res, 200,
         head({ title: post.metaTitle || `${post.title} | Hotel Bhopal Inn`, description, path, image: post.coverImage, schema: schema.filter(Boolean), type: 'article', published: post.publishedAt, modified: post.updatedAt }),
-        `<article><p><a href="/blog">Blog</a> · ${esc(post.category)}</p><h1>${esc(post.title)}</h1><p><small>${dateIn(post.publishedAt)} · ${readingMinutes(post.body)} min read</small></p>${post.coverImage ? `<img src="${esc(post.coverImage)}" alt="${esc(post.coverAlt || post.title)}" />` : ''}${renderMarkdown(post.body)}${faqs}${CTA[post.cta] || CTA.stay}</article>`);
+        `<article><p><a href="/blog">Blog</a> · ${esc(post.category)}</p><h1>${esc(post.title)}</h1><p><small>${dateIn(post.publishedAt)} · ${readingMinutes(post.body)} min read</small></p>${post.coverImage ? `<img src="${esc(post.coverImage)}" alt="${esc(post.coverAlt || post.title)}" />${photoCaption(post.coverImage) ? `<p><small>${photoCaption(post.coverImage)}</small></p>` : ''}` : ''}${renderMarkdown(post.body)}${faqs}${CTA[post.cta] || CTA.stay}</article>`);
 });
 
 router.get('/sitemap-blog.xml', async (req, res) => {

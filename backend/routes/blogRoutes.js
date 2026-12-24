@@ -12,6 +12,7 @@ const { protect, admin } = require('../middleware/auth');
 const BlogPost = require('../models/BlogPost');
 const { slugify, excerptOf, readingMinutes } = require('../utils/blogText');
 const { optimizeImage } = require('../utils/imageOptimizer');
+const { LIBRARY, isHotelPhoto, pickCover, creditsFor } = require('../utils/blogPhotos');
 
 const upload = multer({
     storage: multer.diskStorage({
@@ -49,6 +50,15 @@ const uniqueSlug = async (wanted, exceptId) => {
     return slug;
 };
 
+// Articles written by the assistant never go out with a photo of the hotel (or none): they get the
+// best match from the blog photo library instead.
+const topicCover = async (post) => {
+    if (post.coverImage && !isHotelPhoto(post.coverImage)) return {};
+    const used = (await BlogPost.find({}, 'coverImage')).map((p) => p.coverImage);
+    const photo = pickCover(post, used);
+    return { coverImage: photo.path, coverAlt: photo.alt };
+};
+
 const card = (p) => ({
     _id: p._id, title: p.title, slug: p.slug, excerpt: excerptOf(p), coverImage: p.coverImage, coverAlt: p.coverAlt,
     category: p.category, tags: p.tags, publishedAt: p.publishedAt, updatedAt: p.updatedAt, minutes: readingMinutes(p.body),
@@ -74,6 +84,12 @@ router.get('/drafts/titles', blogKey, async (req, res) => {
     res.json(posts);
 });
 
+// The photos an article may use, with how often each is already a cover.
+router.get('/drafts/photos', blogKey, async (req, res) => {
+    const used = (await BlogPost.find({}, 'coverImage')).map((p) => p.coverImage);
+    res.json(LIBRARY.map((p) => ({ path: p.path, alt: p.alt, kind: p.kind, topics: p.topics, timesUsed: used.filter((c) => c === p.path).length })));
+});
+
 router.post('/drafts', blogKey, async (req, res) => {
     try {
         const data = pick(req.body || {});
@@ -83,7 +99,7 @@ router.post('/drafts', blogKey, async (req, res) => {
         }
         const publish = req.body.publish === true && AUTO_PUBLISH;
         const post = await BlogPost.create({
-            ...data, slug: await uniqueSlug(req.body.slug || data.title), source: 'auto',
+            ...data, ...(await topicCover(data)), slug: await uniqueSlug(req.body.slug || data.title), source: 'auto',
             status: publish ? 'published' : 'draft', ...(publish ? { publishedAt: new Date() } : {}),
         });
         res.status(201).json({ _id: post._id, slug: post.slug, status: post.status });
@@ -101,9 +117,11 @@ router.post('/drafts/:id/publish', blogKey, async (req, res) => {
     try {
         if (!AUTO_PUBLISH) return res.status(403).json({ message: 'Publishing by the assistant is switched off (BLOG_AUTO_PUBLISH=off)' });
         if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Draft not found' });
+        const draft = await BlogPost.findOne({ _id: req.params.id, status: 'draft' });
+        const cover = draft?.source === 'auto' ? await topicCover(draft) : {};
         const post = await BlogPost.findOneAndUpdate(
             { _id: req.params.id, status: 'draft' },
-            { status: 'published', publishedAt: new Date() },
+            { ...cover, status: 'published', publishedAt: new Date() },
             { new: true },
         );
         if (!post) return res.status(404).json({ message: 'Draft not found, or already published' });
@@ -165,7 +183,7 @@ router.get('/:slug', async (req, res) => {
     if (!post) return res.status(404).json({ message: 'Article not found' });
     const related = await BlogPost.find({ status: 'published', _id: { $ne: post._id }, category: post.category })
         .sort({ publishedAt: -1 }).limit(3);
-    res.json({ ...post.toObject(), minutes: readingMinutes(post.body), related: related.map(card) });
+    res.json({ ...post.toObject(), photoCredits: creditsFor(post), minutes: readingMinutes(post.body), related: related.map(card) });
 });
 
 module.exports = router;

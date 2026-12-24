@@ -158,6 +158,10 @@
   .prose-blog ul { @apply list-disc pl-6 space-y-2; }
   .prose-blog ol { @apply list-decimal pl-6 space-y-2; }
   .prose-blog img { @apply rounded-[20px] w-full my-8; }
+  .prose-blog figure { @apply my-8; }
+  .prose-blog figure img { @apply my-0; }
+  .prose-blog figcaption { @apply mt-2 text-[13px] leading-normal text-ink-soft; }
+  .prose-blog figcaption a { @apply text-ink-soft; }
   .prose-blog blockquote { @apply border-l-2 border-clay pl-5 italic text-ink-soft; }
   .prose-blog table { @apply w-full text-[15px] border-collapse; }
   .prose-blog th, .prose-blog td { @apply border-b border-line py-2 pr-4 text-left align-top; }
