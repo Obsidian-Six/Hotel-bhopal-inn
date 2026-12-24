@@ -140,7 +140,7 @@ const Booking = () => {
 
   return (
     <SiteLayout className="pb-24 bg-ivory">
-      <div className="pt-8 md:pt-12">
+      <div className="pt-5 md:pt-12">
         {selection ? (
           <CheckoutStep
             key={selection.room._id}
@@ -161,11 +161,11 @@ const Booking = () => {
           <>
             {/* Search */}
             <section className="container mx-auto px-4 max-w-6xl">
-              <div className="pt-4 pb-6 md:pb-8">
-                <p className="eyebrow mb-3">Official website</p>
+              <div className="pb-5 md:pt-4 md:pb-8">
+                <p className="eyebrow mb-3 hidden md:block">Official website</p>
                 <h1 className="display-lg">Book your stay</h1>
-                <p className="text-[16px] text-ink-soft mt-3">Live availability · our lowest price · no booking fees</p>
-                <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-emerald-50 px-4 py-2 text-[14px] sm:text-[15px] font-semibold text-emerald-800">
+                <p className="hidden md:block text-[16px] text-ink-soft mt-3">Live availability · our lowest price · no booking fees</p>
+                <p className="mt-3 md:mt-4 inline-flex items-center gap-2 rounded-full bg-emerald-50 px-4 py-2 text-[14px] sm:text-[15px] font-semibold text-emerald-800">
                   <Coffee size={16} aria-hidden="true" /> Free breakfast with every room booked here
                 </p>
               </div>
@@ -178,30 +178,14 @@ const Booking = () => {
               />
             </section>
 
-            {/* Why book direct */}
-            <section className="container mx-auto px-4 max-w-6xl mt-6" aria-label="Why book on our website">
-              <ul className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
-                {DIRECT_BENEFITS.map((b, i) => {
-                  const Icon = PERK_ICONS[b.key] || Check;
-                  return (
-                    <li key={b.key} className={`rounded-2xl border p-4 sm:p-5 ${i === 0 ? 'col-span-2 lg:col-span-1 border-emerald-200 bg-emerald-50' : 'border-line bg-white'}`}>
-                      <Icon size={22} strokeWidth={1.5} className={i === 0 ? 'text-emerald-700' : 'text-clay'} aria-hidden="true" />
-                      <p className="mt-3 font-medium text-[15px] sm:text-[16px] leading-snug">{b.title}</p>
-                      <p className="mt-1 text-[13px] sm:text-[14px] leading-relaxed text-ink-soft">{b.text}</p>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-
             {/* Date strip */}
-            <section ref={stripRef} className="container mx-auto px-4 max-w-6xl mt-8 scroll-mt-32">
+            <section ref={stripRef} className="container mx-auto px-4 max-w-6xl mt-6 md:mt-8 scroll-mt-32">
               <div className="text-[13px] text-ink-soft mb-3">Lowest price per night · tap a date to change</div>
               <DateStrip days={days} loading={daysLoading} checkIn={searched.checkIn} checkOut={searched.checkOut} onPick={pickStripDay} />
             </section>
 
             {/* Results */}
-            <section ref={resultsRef} className="container mx-auto px-4 max-w-6xl mt-8 scroll-mt-32">
+            <section ref={resultsRef} className="container mx-auto px-4 max-w-6xl mt-6 md:mt-8 scroll-mt-32">
               <div className="flex flex-wrap items-end justify-between gap-2 mb-4">
                 <div>
                   <h2 className="display-sm">
@@ -252,6 +236,22 @@ const Booking = () => {
                   ))}
                 </div>
               )}
+
+              {/* Why book direct: below the rooms, so prices come first on a phone */}
+              <section className="mt-10" aria-label="Why book on our website">
+                <ul className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+                  {DIRECT_BENEFITS.map((b, i) => {
+                    const Icon = PERK_ICONS[b.key] || Check;
+                    return (
+                      <li key={b.key} className={`rounded-2xl border p-4 sm:p-5 ${i === 0 ? 'col-span-2 lg:col-span-1 border-emerald-200 bg-emerald-50' : 'border-line bg-white'}`}>
+                        <Icon size={22} strokeWidth={1.5} className={i === 0 ? 'text-emerald-700' : 'text-clay'} aria-hidden="true" />
+                        <p className="mt-3 font-medium text-[15px] sm:text-[16px] leading-snug">{b.title}</p>
+                        <p className="mt-1 text-[13px] sm:text-[14px] leading-relaxed text-ink-soft">{b.text}</p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
 
               <StayIncludes />
               <HotelFacts />

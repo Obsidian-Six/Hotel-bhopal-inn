@@ -11,7 +11,7 @@ const Photo = ({ images, title, soldOut }) => {
   const go = (d) => setI((p) => (p + d + list.length) % list.length);
   return (
     <div
-      className="relative aspect-[4/3] sm:aspect-auto sm:h-full min-h-[220px] bg-sand overflow-hidden select-none"
+      className="relative aspect-[16/9] sm:aspect-auto sm:h-full sm:min-h-[220px] bg-sand overflow-hidden select-none"
       onTouchStart={(e) => setTouch(e.touches[0].clientX)}
       onTouchEnd={(e) => {
         if (touch === null) return;
@@ -65,7 +65,7 @@ const RoomResultCard = ({ room, nights, onSelect, onOtherDates }) => {
       <div className="grid sm:grid-cols-[320px_1fr]">
         <Photo images={room.images} title={room.title} soldOut={soldOut} />
 
-        <div className="p-6 flex flex-col gap-3">
+        <div className="p-5 sm:p-6 flex flex-col gap-3">
           <div>
             <h3 className="font-display text-[26px] leading-tight text-ink">{room.title}</h3>
             <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[14px] text-ink-soft">
