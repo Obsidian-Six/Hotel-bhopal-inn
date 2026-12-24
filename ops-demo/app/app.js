@@ -526,7 +526,10 @@ function banner() {
 }
 let installEvt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (S.cfg && !S.me && !S.pick) render(); });
-const isInstalled = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+// The Android app file opens this site and names itself as the referrer; remember that for the whole visit.
+const ANDROID_APP = 'daily-ops.apk';
+const fromApp = (() => { try { if (/^android-app:\/\/com\.hotelbhopalinn\.dailyops/.test(document.referrer)) sessionStorage.setItem('app', '1'); return sessionStorage.getItem('app') === '1'; } catch (e) { return false; } })();
+const isInstalled = () => fromApp || window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 // Which phone and browser is this? "Add to Home Screen" is in a different place in each one.
 function phoneBrowser() {
   const u = navigator.userAgent;
@@ -535,7 +538,8 @@ function phoneBrowser() {
     if (inApp || !/safari\//i.test(u)) return 'ios-inapp';
     return /CriOS|FxiOS|EdgiOS|OPiOS/i.test(u) ? 'ios-other' : 'ios-safari';
   }
-  if (!/android/i.test(u)) return 'computer';
+  // "Desktop site" makes an Android phone say it is a Linux computer with a touch screen.
+  if (!/android/i.test(u)) return /linux/i.test(u) && navigator.maxTouchPoints > 0 ? 'android-other' : 'computer';
   if (inApp) return 'android-inapp';
   if (/SamsungBrowser/i.test(u)) return 'samsung';
   return /Chrome\//i.test(u) && !/EdgA|OPR\/|Firefox|MiuiBrowser|VivoBrowser|HeyTapBrowser|UCBrowser/i.test(u) ? 'chrome' : 'android-other';
@@ -557,6 +561,13 @@ function installHint() {
   if (DEMO || isInstalled() || (!installEvt && phoneBrowser() === 'computer')) return '';
   if (!S.installOpen) return `<button class="btn block install-btn" data-act="install">📲 Add app to this phone</button>`;
   const b = phoneBrowser();
+  if (!S.installOther && !/^ios|computer/.test(b)) return `<section class="card install"><div class="row-between"><h2 class="h2">Add app to this phone</h2><button class="link-btn" data-act="installclose">Close</button></div>
+    <a class="btn primary block lg" href="${ANDROID_APP}" download="Daily-Ops.apk">⬇ Download the Android app</a>
+    <ol><li>Tap <b>Download</b> above. If the phone asks, tap <b>Download anyway</b>.</li>
+    <li>Tap <b>Open</b> when it finishes, or open <b>Files → Downloads → Daily-Ops.apk</b>.</li>
+    <li>If it says installing is not allowed, tap <b>Settings</b>, turn on <b>Allow from this source</b>, then go back.</li>
+    <li>Tap <b>Install</b>. The Daily Ops icon is now on your phone.</li></ol>
+    <button class="link-btn" data-act="installother">Add it from the browser instead</button></section>`;
   return `<section class="card install"><div class="row-between"><h2 class="h2">Add app to this phone</h2><button class="link-btn" data-act="installclose">Close</button></div>
     <ol>${installSteps(b).map(x => `<li>${x}</li>`).join('')}</ol>
     ${S.me && S.me.role !== 'team' && /^ios/.test(b) ? '<p class="hint">The first time you open the new icon, enter your PIN once more.</p>' : ''}
@@ -2022,9 +2033,12 @@ const ACT = {
   rmphoto: t => { S.form.photos.splice(Number(t.dataset.i), 1); saveDraft(); render(); },
   sync: () => sync(),
   install: async () => {
-    if (!installEvt) { S.installOpen = true; return render(); }
+    S.installOpen = true; S.installOther = false; render();
+  },
+  installother: async () => {
+    if (!installEvt) { S.installOther = true; return render(); }
     const ev = installEvt; installEvt = null;
-    try { ev.prompt(); await ev.userChoice; } catch (e) { S.installOpen = true; }
+    try { ev.prompt(); await ev.userChoice; } catch (e) { S.installOther = true; }
     render();
   },
   installclose: () => { S.installOpen = false; render(); },
