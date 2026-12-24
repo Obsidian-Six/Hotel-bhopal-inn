@@ -136,6 +136,7 @@ app.use('/api/pricing', pricingRoutes);
 app.use('/api/team', require('./routes/teamRoutes'));
 app.use('/api/ops', require('./routes/opsRoutes'));
 app.use('/api/blog', require('./routes/blogRoutes'));
+app.use('/api/stats', require('./routes/statsRoutes'));
 // Ready-made HTML for /blog pages and the blog sitemap (nginx sends those addresses here)
 app.use('/seo', require('./routes/blogSeoRoutes'));
 

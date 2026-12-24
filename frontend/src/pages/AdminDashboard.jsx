@@ -3,7 +3,7 @@ import { useLocation, Link } from 'react-router-dom';
 import axios from 'axios';
 import config from '../config';
 import { useAuth } from '@/lib/AuthContext';
-import { Image as ImageIcon, Bed, LogOut, Home, Star, MessageSquare, ShieldCheck, FileEdit, Newspaper } from 'lucide-react';
+import { Image as ImageIcon, Bed, LogOut, Home, Star, MessageSquare, ShieldCheck, FileEdit, Newspaper, BarChart3 } from 'lucide-react';
 import RoomManagement from '@/components/admin/RoomManagement';
 import BanquetManagement from '@/components/admin/BanquetManagement';
 
@@ -20,6 +20,7 @@ import ReelManagement from '@/components/admin/ReelManagement';
 import FoodMenuManagement from '@/components/admin/FoodMenuManagement';
 import PostManagement from '@/components/admin/PostManagement';
 import BlogManagement from '@/components/admin/BlogManagement';
+import SiteVisitors from '@/components/admin/SiteVisitors';
 import FrontDeskAnalytics from '@/components/admin/FrontDeskAnalytics';
 import AmendmentsManagement from '@/components/admin/AmendmentsManagement';
 import PaytmCrossCheck from '@/components/admin/PaytmCrossCheck';
@@ -348,6 +349,13 @@ const AdminDashboard = ({ portalMode }) => {
             <Newspaper size={18} className="shrink-0" />
             <span className="truncate">Blog</span>
           </button>
+          <button 
+            onClick={() => goTab('visitors')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-sm text-xs font-bold uppercase tracking-wider transition-all ${activeTab === 'visitors' ? 'bg-[#BFA37E] text-white shadow-md' : 'text-white/70 hover:bg-white/10 hover:text-white'}`}
+          >
+            <BarChart3 size={18} className="shrink-0" />
+            <span className="truncate">Website Visitors</span>
+          </button>
         </nav>
 
         <div className="p-4 border-t border-white/10 space-y-1">
@@ -510,6 +518,8 @@ const AdminDashboard = ({ portalMode }) => {
             <PostManagement />
           ) : activeTab === 'blog' ? (
             <BlogManagement />
+          ) : activeTab === 'visitors' ? (
+            <SiteVisitors />
           ) : null}
         </div>
       </main>

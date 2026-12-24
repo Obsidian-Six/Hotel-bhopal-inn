@@ -10,6 +10,7 @@ import useSeo from '@/site/useSeo';
 import { seoFor } from '@/site/seoPages';
 import LoginModal from '@/components/layout/LoginModal';
 import { useAuth } from '@/lib/AuthContext';
+import { countEvent } from '@/lib/visitCount';
 import StaySearchBar from '@/components/booking/StaySearchBar';
 import DateStrip from '@/components/booking/DateStrip';
 import RoomResultCard from '@/components/booking/RoomResultCard';
@@ -308,6 +309,8 @@ const CheckoutStep = ({ selection, stay, guests, nights, user, onBack, onSoldOut
     paymentMethod: canPayAtHotel ? 'Pay at Hotel' : 'PhonePe',
   });
 
+  useEffect(() => { countEvent('checkout'); }, []);
+
   useEffect(() => {
     if (!user) return;
     setForm((f) => ({
@@ -350,6 +353,7 @@ const CheckoutStep = ({ selection, stay, guests, nights, user, onBack, onSoldOut
         paymentMethod: form.paymentMethod,
       });
       const b = res.data;
+      countEvent('booked');
       const confirmUrl = `/booking/confirmed?id=${b._id}&t=${b.publicToken}`;
       try { localStorage.setItem('lastWebsiteBooking', JSON.stringify({ id: b._id, t: b.publicToken })); } catch { /* ignore */ }
 
