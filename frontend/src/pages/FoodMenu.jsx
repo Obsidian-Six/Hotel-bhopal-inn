@@ -11,10 +11,10 @@ import useApi from '@/site/useApi';
 import { PageHero, Reveal, SectionIntro, Spinner, WhatsAppIcon } from '@/site/ui';
 import { HOTEL, PHOTOS, mediaUrl, waLink } from '@/site/hotel';
 
-// Room service: a staying guest picks their room, confirms the last 4 digits of the
-// mobile number they gave at check-in, and the order goes straight to the front desk.
+// Room service: a staying guest picks their room, gives their name and mobile number,
+// and the order goes straight to the front desk, which checks it against the guest list.
 // The room QR code opens /menu?room=203 so the room is already filled in.
-const ROOM_KEY = 'bhi_room_service';      // { room, phone4, via, at }
+const ROOM_KEY = 'bhi_room_service';      // { room, name, phone, via, at }
 const ORDERS_KEY = 'bhi_room_orders';     // [{ id, token, at }]
 const DAY = 24 * 60 * 60 * 1000;
 const readJson = (k, fb) => { try { return JSON.parse(localStorage.getItem(k)) ?? fb; } catch { return fb; } };
@@ -102,9 +102,9 @@ const FoodMenu = () => {
   const qrRoom = (params.get('room') || '').trim().slice(0, 12);
   const [stay, setStay] = useState(() => {
     const saved = readJson(ROOM_KEY, null);
-    const fresh = saved && Date.now() - (saved.at || 0) < 3 * DAY ? saved : { room: '', phone4: '', via: 'Website' };
+    const fresh = saved && Date.now() - (saved.at || 0) < 3 * DAY ? saved : { room: '', name: '', phone: '', via: 'Website' };
     if (!qrRoom) return fresh;
-    return { room: qrRoom, via: 'Room QR', phone4: fresh.room === qrRoom ? fresh.phone4 : '' };
+    return { room: qrRoom, via: 'Room QR', name: fresh.name || '', phone: fresh.phone || '' };
   });
   const [notes, setNotes] = useState('');
   const [order, setOrder] = useState({ name: '', address: '' });
@@ -153,19 +153,22 @@ const FoodMenu = () => {
   const total = cart.reduce((a, i) => a + price(i) * i.quantity, 0);
 
   const placeToRoom = async () => {
-    const phone4 = String(stay.phone4 || '').replace(/\D/g, '');
+    const name = String(stay.name || '').trim();
+    const phone = String(stay.phone || '').replace(/\D/g, '').slice(-10);
     if (!stay.room) { setErr('Please choose your room number.'); return; }
-    if (phone4.length !== 4) { setErr('Please type the last 4 digits of the mobile number you gave at check-in.'); return; }
+    if (name.length < 2) { setErr('Please type the guest name.'); return; }
+    if (!/^[6-9]\d{9}$/.test(phone)) { setErr('Please type your full 10-digit mobile number.'); return; }
     setBusy(true); setErr('');
     try {
       const r = await axios.post(`${config.API_URL}/api/room-service/orders`, {
         roomNumber: stay.room,
-        phoneLast4: phone4,
+        guestName: name,
+        phone,
         via: stay.via,
         notes,
         items: cart.map((i) => ({ ref: keyOf(i), qty: i.quantity })),
       }, { timeout: 20000 });
-      writeJson(ROOM_KEY, { ...stay, phone4, at: Date.now() });
+      writeJson(ROOM_KEY, { ...stay, name, phone, at: Date.now() });
       writeJson(ORDERS_KEY, [{ id: r.data.id, token: r.data.token, at: Date.now() }, ...readJson(ORDERS_KEY, [])].slice(0, 10));
       setPlaced((p) => [r.data, ...p]);
       setCart([]);
@@ -352,11 +355,15 @@ const FoodMenu = () => {
                         )}
                       </label>
                       <label className="block">
-                        <span className="field-label">Mobile, last 4 digits</span>
-                        <input className="field tracking-[0.3em]" inputMode="numeric" autoComplete="off" maxLength={4} placeholder="••••" value={stay.phone4} onChange={(e) => setStay({ ...stay, phone4: e.target.value.replace(/\D/g, '').slice(0, 4) })} />
+                        <span className="field-label">Guest name</span>
+                        <input className="field" autoComplete="name" maxLength={60} placeholder="Your name" value={stay.name || ''} onChange={(e) => setStay({ ...stay, name: e.target.value })} />
                       </label>
                     </div>
-                    <p className="-mt-1 text-[13px] text-ink-soft">The number you gave at check-in. It keeps orders to your room safe.</p>
+                    <label className="block">
+                      <span className="field-label">Mobile number</span>
+                      <input className="field" type="tel" inputMode="tel" autoComplete="tel" maxLength={16} placeholder="10-digit mobile number" value={stay.phone || ''} onChange={(e) => setStay({ ...stay, phone: e.target.value.replace(/[^\d+ ]/g, '') })} />
+                    </label>
+                    <p className="-mt-1 text-[13px] text-ink-soft">Reception may call this number to confirm your order.</p>
                     <textarea className="field" rows={2} maxLength={200} placeholder="Anything for the kitchen? Less spicy, no onion…" value={notes} onChange={(e) => setNotes(e.target.value)} />
                     {err && <p className="text-[14px] text-red-700" role="alert">{err}</p>}
                     <button type="button" onClick={placeToRoom} disabled={busy} className="pill-clay w-full">
