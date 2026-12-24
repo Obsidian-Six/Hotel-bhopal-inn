@@ -548,7 +548,7 @@ function installSteps(b) {
   if (b === 'samsung') return ['Tap the <b>three lines ☰</b> at the bottom right.', 'Tap <b>Add page to</b> (or <b>Add to</b>), then <b>Home screen</b>.', 'Tap <b>Add</b>.'];
   if (b === 'chrome') return ['Tap the <b>three dots ⋮</b> at the top right.', 'Tap <b>Add to Home screen</b> or <b>Install app</b>, then <b>Install</b>.', 'Not in the list? The link may have opened inside WhatsApp. Tap <b>Open in Chrome</b> below and try again.'];
   if (b === 'computer') return ['Open this same link on your phone, then tap <b>Add app to this phone</b>.'];
-  return ['Tap <b>Open in Chrome</b> below. The app opens in Chrome.', 'Tap the <b>three dots ⋮</b> at the top right.', 'Tap <b>Add to Home screen</b> or <b>Install app</b>, then <b>Install</b>.'];
+  return ['Tap <b>Open in Chrome</b> below. If nothing happens, tap <b>Copy link</b>, open <b>Chrome</b> and paste it there.', 'Tap the <b>three dots ⋮</b> at the top right.', 'Tap <b>Add to Home screen</b> or <b>Install app</b>, then <b>Install</b>.'];
 }
 // The address to open in another browser. Staff on the team link need its key, or they would be asked for a PIN there.
 const appUrl = () => location.origin + location.pathname + (S.me && S.me.role === 'team' && ls.get('teamKey') ? '?t=' + encodeURIComponent(ls.get('teamKey')) : '');
