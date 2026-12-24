@@ -71,7 +71,8 @@ const BlogPost = () => {
   const { slug } = useParams();
   const { data: post, loading } = useApi(`/api/blog/${encodeURIComponent(slug)}`, null);
   const ok = post && post._id;
-  const html = useMemo(() => (ok ? renderMarkdown(post.body) : ''), [ok, post]);
+  const html = useMemo(() => (ok ? renderMarkdown(post.body, post.photoCredits) : ''), [ok, post]);
+  const credit = ok ? post.photoCredits?.[post.coverImage] : null;
   const path = `/blog/${slug}`;
 
   useSeo({
@@ -124,6 +125,11 @@ const BlogPost = () => {
             <div className="relative mt-10 aspect-[16/9] sm:aspect-[16/8] overflow-hidden rounded-[28px] bg-sand">
               <img src={mediaUrl(post.coverImage, 1600)} alt={post.coverAlt || post.title} className="img-cover" fetchPriority="high" />
             </div>
+          )}
+          {credit && (
+            <p className="mt-3 text-[13px] text-ink-soft">
+              {credit.caption}. Photo: <a className="link-line" href={credit.source} target="_blank" rel="noopener noreferrer">{credit.credit}</a>, <a className="link-line" href={credit.licenseUrl} target="_blank" rel="noopener noreferrer">{credit.license}</a>
+            </p>
           )}
 
           <div className="mt-12 grid gap-14 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-20">

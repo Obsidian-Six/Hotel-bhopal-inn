@@ -5,7 +5,7 @@ import useSeo, { breadcrumbSchema } from '@/site/useSeo';
 import useApi from '@/site/useApi';
 import { PageHero, Spinner } from '@/site/ui';
 import { BookDirect } from '@/site/sections';
-import { HOTEL, PHOTOS } from '@/site/hotel';
+import { HOTEL } from '@/site/hotel';
 import { BLOG_CATEGORIES } from '@/site/blogUtils';
 import PostCard from '@/site/PostCard';
 
@@ -16,6 +16,7 @@ const Blog = () => {
     title: 'Bhopal Travel Guide & Hotel Blog | Hotel Bhopal Inn',
     description: 'Where to stay, eat and celebrate in Bhopal: local guides, travel tips and hotel news from Hotel Bhopal Inn, Danish Nagar, near Rani Kamlapati Station.',
     path: '/blog',
+    image: '/photos/blog/taj-ul-masajid-lake.webp',
     schema: [
       { '@context': 'https://schema.org', '@type': 'Blog', name: `${HOTEL.name} blog`, url: `${HOTEL.url}/blog`, inLanguage: 'en-IN', publisher: { '@id': `${HOTEL.url}/#hotel` } },
       breadcrumbSchema([['Home', '/'], ['Blog', '/blog']]),
@@ -27,9 +28,12 @@ const Blog = () => {
 
   return (
     <SiteLayout overlay>
-      <PageHero image={PHOTOS.rooftop} eyebrow="Bhopal guide" title="Stories, tips and local know-how" height="short">
+      <PageHero image="/photos/blog/taj-ul-masajid-lake.webp" eyebrow="Bhopal guide" title="Stories, tips and local know-how" height="short">
         Where to go, what to eat and how to celebrate in the City of Lakes, from the team at {HOTEL.name}.
       </PageHero>
+      <p className="wrap pt-3 text-right text-[13px] text-ink-soft">
+        Taj-ul-Masajid across the water. Photo: <a className="link-line" href="https://www.flickr.com/photos/dalbera/16930201535/" target="_blank" rel="noopener noreferrer">Jean-Pierre Dalbéra</a>, <a className="link-line" href="https://creativecommons.org/licenses/by/2.0/" target="_blank" rel="noopener noreferrer">CC BY 2.0</a>
+      </p>
 
       <section className="section">
         <div className="wrap">
