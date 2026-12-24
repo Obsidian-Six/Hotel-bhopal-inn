@@ -98,7 +98,7 @@ router.post('/orders', async (req, res) => {
         const menuIds = wanted.map(w => w.ref).filter(r => mongoose.isValidObjectId(r));
         const specialIds = wanted.filter(w => w.ref.startsWith('special:')).map(w => w.ref.split(':')[1]).filter(id => mongoose.isValidObjectId(id));
         const [menuItems, specials] = await Promise.all([
-            MenuItem.find({ _id: { $in: menuIds } }).lean(),
+            MenuItem.find({ _id: { $in: menuIds }, hidden: { $ne: true } }).lean(),
             specialIds.length ? Special.find({ _id: { $in: specialIds } }).lean() : []
         ]);
         const items = [];

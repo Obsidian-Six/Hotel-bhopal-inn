@@ -217,6 +217,7 @@ const FoodMenu = () => {
 
           <SectionIntro title="What would you like today?">
             <p>Add dishes, choose your room, and the order goes straight to our kitchen. Not staying with us? You can still send the order on WhatsApp.</p>
+            <p>Room service runs from 7 AM to 11 PM. Please allow 25 to 35 minutes. All prices include taxes.</p>
           </SectionIntro>
 
           {loading ? <Spinner /> : (

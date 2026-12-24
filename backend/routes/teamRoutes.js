@@ -94,7 +94,7 @@ router.post('/link/new', protect, superAdmin, async (req, res) => {
 
 router.get('/menu', teamOrAdmin, async (req, res) => {
     try {
-        const items = await MenuItem.find({ cost: { $gt: 0 } }).select('name cost').lean();
+        const items = await MenuItem.find({ cost: { $gt: 0 }, hidden: { $ne: true } }).select('name cost').lean();
         res.json({ items: items.map(i => ({ n: String(i.name).slice(0, 60), r: i.cost })).sort((a, b) => a.n.localeCompare(b.n)) });
     } catch (e) { bad(res, e.message, 500); }
 });

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import config from '../../config';
-import { Plus, Trash2, Edit2, Utensils, Circle } from 'lucide-react';
+import { Plus, Trash2, Edit2, Eye, EyeOff, Circle } from 'lucide-react';
 
 const FoodMenuManagement = () => {
     const [categories, setCategories] = useState([]);
@@ -36,7 +36,7 @@ const FoodMenuManagement = () => {
         try {
             const [catRes, itemRes, specialRes] = await Promise.all([
                 axios.get(`${API_URL}/categories`),
-                axios.get(`${API_URL}/items`),
+                axios.get(`${API_URL}/items?all=1`),
                 axios.get(`${API_URL}/specials`)
             ]);
             setCategories(catRes.data);
@@ -123,15 +123,25 @@ const FoodMenuManagement = () => {
         }
     };
 
+    // Hidden dishes stay saved here, but guests and the Food Bill don't see them.
+    const handleItemHide = async (item) => {
+        try {
+            await axios.put(`${API_URL}/items/${item._id}`, { hidden: !item.hidden });
+            fetchData();
+        } catch (err) {
+            setMessage('Operation failed');
+        }
+    };
+
     const handleEditItem = (item) => {
         setEditItem(item);
         setItemData({
             name: item.name,
             picture: null,
-            description: item.description,
+            description: item.description || '',
             category: item.category._id || item.category,
             isVeg: item.isVeg,
-            quantity: item.quantity,
+            quantity: item.quantity || '',
             cost: item.cost || ''
         });
         setShowItemForm(true);
@@ -377,15 +387,17 @@ const FoodMenuManagement = () => {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     {items.map(item => (
-                        <div key={item._id} className="bg-white border border-slate-100 p-6 flex gap-4 group">
-                            <div className="w-20 h-20 rounded-lg overflow-hidden flex-shrink-0">
-                                <img src={`${config.API_URL}${item.picture}`} className="w-full h-full object-cover" alt={item.name} />
+                        <div key={item._id} className={`bg-white border border-slate-100 p-6 flex gap-4 group ${item.hidden ? 'opacity-60' : ''}`}>
+                            <div className="w-20 h-20 rounded-lg overflow-hidden flex-shrink-0 bg-slate-50 grid place-items-center">
+                                {item.picture
+                                    ? <img src={`${config.API_URL}${item.picture}`} className="w-full h-full object-cover" alt={item.name} />
+                                    : <span className="text-[9px] text-slate-400">No photo</span>}
                             </div>
                             <div className="flex-grow">
                                 <div className="flex justify-between items-start">
                                     <div>
                                         <h4 className="text-sm font-bold text-[#000000] uppercase tracking-tight">{item.name}</h4>
-                                        <p className="text-[8px] font-bold text-[#BFA37E] uppercase tracking-widest">{item.category?.name} {item.cost ? `| ₹${item.cost}` : ''}</p>
+                                        <p className="text-[8px] font-bold text-[#BFA37E] uppercase tracking-widest">{item.category?.name} {item.cost ? `| ₹${item.cost}` : ''}{item.hidden ? ' | Hidden' : ''}</p>
                                     </div>
                                     <div className={`w-3 h-3 border-2 p-[2px] flex items-center justify-center ${item.isVeg ? 'border-green-500' : 'border-red-500'}`}>
                                         <div className={`w-full h-full rounded-full ${item.isVeg ? 'bg-green-500' : 'bg-red-500'}`}></div>
@@ -394,6 +406,7 @@ const FoodMenuManagement = () => {
                                 <p className="text-[10px] text-slate-400 line-clamp-1 mt-2">{item.description}</p>
                                 <div className="flex justify-end items-center mt-4">
                                     <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-all">
+                                        <button onClick={() => handleItemHide(item)} title={item.hidden ? 'Show on the menu' : 'Hide from the menu'} aria-label={`${item.hidden ? 'Show' : 'Hide'} ${item.name}`} className="p-2 text-slate-400 hover:text-[#BFA37E]">{item.hidden ? <Eye size={12} /> : <EyeOff size={12} />}</button>
                                         <button onClick={() => handleEditItem(item)} className="p-2 text-slate-400 hover:text-[#BFA37E]"><Edit2 size={12} /></button>
                                         <button onClick={() => handleItemDelete(item._id)} className="p-2 text-slate-400 hover:text-red-600"><Trash2 size={12} /></button>
                                     </div>

@@ -176,7 +176,7 @@ const FoodBill = ({ bookings = [], initialBookingId = '', onClose, onSaved }) =>
               </div>
               <div className="flex gap-1.5 overflow-x-auto mt-2 pb-1">
                 <button className={chip(cat === 'All')} onClick={() => setCat('All')}>All</button>
-                {cats.map(c => <button key={c._id} className={chip(cat === c._id)} onClick={() => setCat(c._id)}>{c.name}</button>)}
+                {cats.filter(c => menu.some(m => (m.category?._id || m.category) === c._id)).map(c => <button key={c._id} className={chip(cat === c._id)} onClick={() => setCat(c._id)}>{c.name}</button>)}
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-2 max-h-56 overflow-y-auto">
                 {shown.map(m => (
