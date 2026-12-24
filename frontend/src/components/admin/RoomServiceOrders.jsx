@@ -77,6 +77,7 @@ const RoomServiceOrders = ({ onBookingUpdated }) => {
   const [view, setView] = useState('open'); // 'open' | 'today'
   const [orders, setOrders] = useState([]);
   const [newCount, setNewCount] = useState(0);
+  const [unbilled, setUnbilled] = useState(0); // accepted, but not on a room bill yet
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState('');
   const [rejecting, setRejecting] = useState(null); // { id, reason }
@@ -93,6 +94,7 @@ const RoomServiceOrders = ({ onBookingUpdated }) => {
       if (lastCount.current !== null && n > lastCount.current) chime();
       lastCount.current = n;
       setNewCount(n);
+      setUnbilled(r.data.unbilledCount || 0);
     } catch { /* keep what we have */ } finally { setLoading(false); }
   }, [view]);
 
@@ -104,18 +106,26 @@ const RoomServiceOrders = ({ onBookingUpdated }) => {
     return () => { socket.off('room_service_updated', onUpdate); clearInterval(t); };
   }, [load]);
 
-  const accept = async (o) => {
+  // step 'accept' = take a new order, 'bill' = put an accepted one on the room bill
+  const send = async (o, step) => {
+    const confirm = o.check === 'mismatch';
+    if (confirm && !window.confirm(`The mobile number is not the one saved for ${o.inRoom} in Room ${o.roomNumber}.\n\nHave you confirmed this order with the guest?`)) return;
     setBusyId(o._id); setMsg(null);
     try {
-      const r = await axios.post(`${API}/api/room-service/admin/orders/${o._id}/accept`);
-      const booking = r.data.booking;
-      const kot = foodOrdersOf(booking).find(x => x.kotNo === r.data.kotNo);
-      if (printKot && kot) printKOT(booking, kot);
-      setMsg({ bad: false, t: `Room ${o.roomNumber}: ${r.data.kotNo} added to the room bill · ${inr(r.data.amount)}` });
-      onBookingUpdated && onBookingUpdated(booking);
+      const r = await axios.post(`${API}/api/room-service/admin/orders/${o._id}/${step}`, { confirm });
+      const { booking, kotNo, amount } = r.data;
+      if (booking) {
+        const kot = foodOrdersOf(booking).find(x => x.kotNo === kotNo);
+        if (step === 'accept' && printKot && kot) printKOT(booking, kot);
+        setMsg({ bad: false, t: `Room ${o.roomNumber}: ${kotNo} added to the room bill · ${inr(amount)}` });
+        onBookingUpdated && onBookingUpdated(booking);
+      } else {
+        if (printKot) printKOT({ guestDetails: { firstName: o.guestName }, roomUnit: { roomNumber: o.roomNumber } }, { ...o, date: new Date(), staff: r.data.order?.handledBy });
+        setMsg({ bad: false, t: `Room ${o.roomNumber}: accepted. Enter the check-in, then add it to the room bill here.` });
+      }
       load();
     } catch (e) {
-      setMsg({ bad: true, t: e.response?.data?.message || 'Could not accept this order.' });
+      setMsg({ bad: true, t: e.response?.data?.message || 'Could not save this order.' });
       load();
     } finally { setBusyId(''); }
   };
@@ -152,6 +162,12 @@ const RoomServiceOrders = ({ onBookingUpdated }) => {
         {newCount > 0 && <span className="ml-1 min-w-[20px] h-5 px-1.5 rounded-full bg-white text-emerald-700 text-[11px] font-black grid place-items-center">{newCount}</span>}
       </button>
 
+      {unbilled > 0 && (
+        <button onClick={() => { setOpen(true); switchView('open'); }} className="px-4 py-2.5 rounded-sm text-[11px] font-black uppercase tracking-wider bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300">
+          {unbilled} food order{unbilled > 1 ? 's' : ''} not on a bill
+        </button>
+      )}
+
       {/* Reminder in the corner while orders are waiting and the inbox is closed */}
       {newCount > 0 && !open && (
         <button onClick={() => { setOpen(true); load(); }} className="fixed bottom-5 right-5 z-[140] flex items-center gap-3 bg-emerald-600 hover:bg-emerald-700 text-white pl-4 pr-5 py-3 rounded-lg shadow-2xl">
@@ -172,7 +188,7 @@ const RoomServiceOrders = ({ onBookingUpdated }) => {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 px-5 py-3 border-b bg-slate-50">
-              <button onClick={() => switchView('open')} className={`px-3 py-1.5 rounded-sm text-[11px] font-black uppercase ${view === 'open' ? 'bg-[#1A2B48] text-white' : 'bg-white border text-slate-600'}`}>Waiting ({newCount})</button>
+              <button onClick={() => switchView('open')} className={`px-3 py-1.5 rounded-sm text-[11px] font-black uppercase ${view === 'open' ? 'bg-[#1A2B48] text-white' : 'bg-white border text-slate-600'}`}>Waiting ({newCount + unbilled})</button>
               <button onClick={() => switchView('today')} className={`px-3 py-1.5 rounded-sm text-[11px] font-black uppercase ${view === 'today' ? 'bg-[#1A2B48] text-white' : 'bg-white border text-slate-600'}`}>All today</button>
               <button onClick={() => load()} className="p-1.5 rounded-sm bg-white border text-slate-600" title="Refresh"><RefreshCw size={13} className={loading ? 'animate-spin' : ''} /></button>
               <label className="ml-auto flex items-center gap-1.5 text-[11px] font-bold text-slate-600"><input type="checkbox" checked={printKot} onChange={e => setPrintKot(e.target.checked)} /> Print KOT on accept</label>
@@ -194,7 +210,7 @@ const RoomServiceOrders = ({ onBookingUpdated }) => {
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="text-lg font-black text-[#1A2B48] leading-tight">Room {o.roomNumber}</p>
-                      <p className="text-xs text-slate-600 font-semibold">{o.guestName || 'Guest'} · {ago(o.createdAt)} · via {o.via}</p>
+                      <p className="text-xs text-slate-600 font-semibold">{o.guestName || 'Guest'}{o.phone && <> · <a href={`tel:+91${o.phone}`} className="underline">{o.phone}</a></>} · {ago(o.createdAt)} · via {o.via}</p>
                     </div>
                     <div className="text-right">
                       <p className="text-lg font-black text-[#1A2B48]">{inr(o.amount)}</p>
@@ -219,6 +235,16 @@ const RoomServiceOrders = ({ onBookingUpdated }) => {
                   {o.notes && <p className="mt-2 text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded px-2 py-1.5"><b>Note:</b> {o.notes}</p>}
                   {o.status === 'Rejected' && o.rejectReason && <p className="mt-2 text-xs text-rose-700">Reason: {o.rejectReason}</p>}
 
+                  {o.check === 'match' && <p className="mt-2 text-xs font-bold text-emerald-700">Mobile number matches the guest in this room.</p>}
+                  {o.check === 'mismatch' && <p className="mt-2 text-xs bg-rose-50 border border-rose-200 text-rose-800 rounded px-2 py-1.5"><b>Check with the guest first.</b> Room {o.roomNumber} is checked in to {o.inRoom}, with a different mobile number.</p>}
+                  {o.check === 'none' && <p className="mt-2 text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded px-2 py-1.5"><b>No check-in entered for Room {o.roomNumber}.</b> {o.status === 'New' ? 'Call the guest to confirm. You can accept now and add it to the bill after the check-in is entered.' : 'Enter the check-in, then add this order to the bill.'}</p>}
+
+                  {o.status === 'Accepted' && o.billed === false && (
+                    <button disabled={busyId === o._id || o.check === 'none'} onClick={() => send(o, 'bill')} className="mt-3 w-full px-3 py-2.5 rounded-sm bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-slate-950 text-[12px] font-black uppercase">
+                      {busyId === o._id ? 'Saving…' : 'Add to room bill'}
+                    </button>
+                  )}
+
                   {o.status === 'New' && (rejecting && rejecting.id === o._id ? (
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       <select value={rejecting.reason} onChange={e => setRejecting({ ...rejecting, reason: e.target.value })} className="border rounded-sm px-2 py-1.5 text-xs font-semibold">
@@ -230,7 +256,7 @@ const RoomServiceOrders = ({ onBookingUpdated }) => {
                     </div>
                   ) : (
                     <div className="mt-3 flex gap-2">
-                      <button disabled={busyId === o._id} onClick={() => accept(o)} className="flex-1 px-3 py-2.5 rounded-sm bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-[12px] font-black uppercase flex items-center justify-center gap-1.5">
+                      <button disabled={busyId === o._id} onClick={() => send(o, 'accept')} className="flex-1 px-3 py-2.5 rounded-sm bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-[12px] font-black uppercase flex items-center justify-center gap-1.5">
                         {printKot ? <Printer size={14} /> : <Check size={14} />} {busyId === o._id ? 'Saving…' : `Accept${printKot ? ' & print KOT' : ''}`}
                       </button>
                       <button disabled={busyId === o._id} onClick={() => setRejecting({ id: o._id, reason: REASONS[0] })} className="px-4 py-2.5 rounded-sm border border-rose-300 text-rose-700 hover:bg-rose-50 text-[12px] font-black uppercase flex items-center gap-1.5">
