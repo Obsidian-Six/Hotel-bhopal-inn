@@ -17,14 +17,16 @@ const PLACEHOLDER_PHONE = 'Not given';
 
 // OTA room name → hotel room type. Saved choices win; otherwise a sensible default.
 async function roomFor(text) {
-    const rooms = await Room.find().select('title');
-    const byName = n => rooms.find(r => (r.title || '').toLowerCase() === n.toLowerCase());
+    const rooms = await Room.find().select('title category isActive').lean();
+    const active = rooms.filter(r => r.isActive !== false);
+    // By category, not title: the title is what guests see and gets reworded ("Balcony Window Deluxe Room").
+    const byCategory = n => active.find(r => (r.category || '').trim().toLowerCase() === n) || active.find(r => (r.title || '').toLowerCase().includes(n.split(' ')[0]));
     const link = await MailLink.findOne().select('roomMap');
     const key = String(text || '').trim().toLowerCase();
     const saved = (link?.roomMap || []).find(m => m.text === key);
     if (saved && rooms.some(r => String(r._id) === String(saved.category))) return { id: saved.category, mapped: true };
-    const guess = /balcony/i.test(text) ? byName('Balcony Deluxe Room') : /super\b|super deluxe/i.test(text) ? byName('Super Deluxe Room') : byName('Double Deluxe Room');
-    return { id: (guess || rooms[0])?._id, mapped: false };
+    const guess = /balcony/i.test(text) ? byCategory('balcony deluxe') : /super\b|super deluxe/i.test(text) ? byCategory('super deluxe') : byCategory('double deluxe');
+    return { id: (guess || active[0] || rooms[0])?._id, mapped: false };
 }
 
 // A booking staff typed in by hand for the same stay (staff often save OTA guests as Walk-in, names spelled differently)
