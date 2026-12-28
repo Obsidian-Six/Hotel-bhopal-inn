@@ -28,7 +28,7 @@ celebration enquiries, and tier C brings readers who then see our rooms.
 - [ ] hotel near bansal hospital bhopal (stay). Check the distance first
 - [ ] hotel near mp nagar bhopal (stay)
 - [x] hotel in bhopal with free breakfast / hotel in bhopal with breakfast (stay). Lead with the direct booking offer: breakfast is free on every room booked on our website
-- [ ] early check-in hotel bhopal for morning trains (stay). Early check-in only "when rooms allow"
+- [x] early check-in hotel bhopal for morning trains (stay). Early check-in only "when rooms allow"
 
 ### Tier B: celebrations (enquiries on +91 96302 52729)
 - [x] birthday room decoration in bhopal (celebration)
