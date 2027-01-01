@@ -1,3 +1,4 @@
+import { useStaffAccess, inAccess } from '../../lib/useStaffAccess';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import config from '../../config';
@@ -15,6 +16,7 @@ const API_BASE = config.API_URL;
 const FinanceManagement = ({ role = 'Admin', isSuperAdmin: propIsSuperAdmin }) => {
   const { user, isSuperAdmin: authIsSuperAdmin } = useAuth();
   const isSuperAdmin = propIsSuperAdmin !== undefined ? propIsSuperAdmin : (role === 'Super Admin' ? true : authIsSuperAdmin);
+  const staffAccess = useStaffAccess(!isSuperAdmin);
   const [transactions, setTransactions] = useState([]);
   const [summary, setSummary] = useState(null);
   const [pendingDues, setPendingDues] = useState([]);
@@ -314,9 +316,16 @@ const FinanceManagement = ({ role = 'Admin', isSuperAdmin: propIsSuperAdmin }) =
       const token = localStorage.getItem('token') || (user && user.token);
       const authHeader = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
 
-      const combinedDateTime = editTxForm.date && editTxForm.time
-        ? new Date(`${editTxForm.date}T${editTxForm.time}:00`)
-        : new Date(editTxForm.date || Date.now());
+      // Date and time untouched: leave them alone. Only the day changed: keep the entry's own time, so a
+      // late-night entry doesn't slip to the day before.
+      const orig = new Date(editingTransaction.date || Date.now());
+      const sameTime = editTxForm.time === orig.toTimeString().slice(0, 5);
+      const origIso = orig.toISOString();
+      const combinedDateTime = sameTime && editTxForm.date
+        ? (editTxForm.date === origIso.slice(0, 10) ? undefined : new Date(`${editTxForm.date}${origIso.slice(10)}`))
+        : editTxForm.date && editTxForm.time
+          ? new Date(`${editTxForm.date}T${editTxForm.time}:00`)
+          : new Date(editTxForm.date || Date.now());
 
       await axios.put(
         `${API_BASE}/api/finance/transactions/${editingTransaction._id}`,
@@ -336,7 +345,7 @@ const FinanceManagement = ({ role = 'Admin', isSuperAdmin: propIsSuperAdmin }) =
       setIsEditTxModalOpen(false);
       setEditingTransaction(null);
       fetchData();
-      alert('Transaction updated successfully by Super Admin.');
+      alert('Entry updated.');
     } catch (err) {
       alert('Failed to update transaction: ' + (err.response?.data?.message || err.message));
     } finally {
@@ -570,7 +579,8 @@ const FinanceManagement = ({ role = 'Admin', isSuperAdmin: propIsSuperAdmin }) =
   const expenseTx = transactions.filter(tx => tx.type === 'Expense');
   // A handover locks past days. Today stays open: cash entered after the handover (night shift) is added on top of the counted cash.
   const _t = new Date(); const todayStr = `${_t.getFullYear()}-${String(_t.getMonth() + 1).padStart(2, '0')}-${String(_t.getDate()).padStart(2, '0')}`;
-  const isLocked = !!handover && String(selectedDate).slice(0, 10) < todayStr;
+  const isLocked = !!handover && String(selectedDate).slice(0, 10) < todayStr
+    && !inAccess(staffAccess, String(selectedDate).slice(0, 10)); // days the owner has opened for staff stay open
 
   return (
     <div className="space-y-8 pb-12">

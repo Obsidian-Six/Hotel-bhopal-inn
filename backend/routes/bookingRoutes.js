@@ -9,10 +9,9 @@ const DailyInventory = require('../models/DailyInventory');
 const User = require('../models/User');
 const jwt = require('jsonwebtoken');
 const { protect, admin, superAdmin, staffOrIntegration } = require('../middleware/auth');
-// Staff admin may enter / edit stays from the last 2 days (India time). Super admin: any date.
-const STAFF_BACK_DAYS = 2;
-const istYmd = d => new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-const staffEarliestDay = () => istYmd(Date.now() - STAFF_BACK_DAYS * 86400000);
+// Staff admin may enter / edit stays from the last 2 days (India time), or from the days the owner
+// has opened for a limited time (utils/staffAccess). Super admin: any date.
+const { STAFF_BACK_DAYS, istYmd, staffEarliestDay, activeGrant, staffDayOk, isStaff, userName, logStaffEdit, describeChange } = require('../utils/staffAccess');
 const Transaction = require('../models/Transaction');
 const { markNoShow, NOT_ARRIVED } = require('../utils/noShow');
 const { quoteStay } = require('../utils/bookingEngine');
@@ -21,6 +20,20 @@ const { addFoodOrderToBooking } = require('../utils/foodOrder');
 const axios = require('axios');
 const crypto = require('crypto');
 const nodemailer = require('nodemailer');
+
+const guestName = b => `${b.guestDetails?.firstName || ''} ${b.guestDetails?.lastName || ''}`.trim();
+// The booking's main facts, to record what an edit changed
+const bookingFacts = async (b) => {
+    const [room, unit] = await Promise.all([Room.findById(b.roomCategory).select('title').lean(), b.roomUnit ? RoomUnit.findById(b.roomUnit).select('roomNumber').lean() : null]);
+    const g = b.guestDetails || {}, f = b.financials || {};
+    return {
+        guest: guestName(b), phone: g.phone, email: g.email, 'ID proof': g.idProof, adults: g.adults, children: g.children,
+        'check-in': istYmd(b.checkInDate), 'check-out': istYmd(b.checkOutDate), 'room type': room?.title, room: unit?.roomNumber, plan: b.roomPlan,
+        status: b.status, source: b.source, 'OTA platform': b.otaPlatform, 'OTA ref': b.otaReferenceId, rate: f.roomTariff, total: f.totalAmount, paid: f.amountPaid
+    };
+};
+// Another guest is staying in this room now: a correction to some other booking must not change the room's status
+const heldByOther = (unitId, bookingId) => Booking.exists({ _id: { $ne: bookingId }, roomUnit: unitId, status: 'Checked-In' });
 
 // Email Transporter
 const transporter = nodemailer.createTransport({
@@ -328,7 +341,8 @@ router.post('/walk-in', protect, admin, async (req, res) => {
             const earliest = staffEarliestDay();
             const ciDay = checkInDate ? String(checkInDate).slice(0, 10) : todayStr;
             const payDay = paymentDate ? String(paymentDate).slice(0, 10) : ciDay;
-            if (ciDay < earliest || payDay < earliest) {
+            const grant = await activeGrant();
+            if (!staffDayOk(grant, ciDay) || !staffDayOk(grant, payDay)) {
                 return res.status(403).json({ message: `Staff can enter past check-ins only from the last ${STAFF_BACK_DAYS} days (from ${earliest}). Ask the owner for older entries.` });
             }
         }
@@ -436,6 +450,11 @@ router.post('/walk-in', protect, admin, async (req, res) => {
         }
 
         await booking.save();
+
+        if (isPastEntry && isStaff(req.user) && await activeGrant()) {
+            await logStaffEdit(req.user, { action: 'Past booking added', subject: guestName(booking), day: istYmd(booking.checkInDate), booking: booking._id,
+                details: `${booking.status}, total: ${totalAmt}, paid: ${paidAmt}${paidAmt > 0 ? ` (${paymentMode || 'Cash'})` : ''}` });
+        }
 
         // Update Inventory Count (UTC midnight normalization)
         const roomsToBook = numberOfRooms ? Math.max(1, Number(numberOfRooms)) : 1;
@@ -1080,18 +1099,20 @@ router.post('/:id/change-room', protect, admin, async (req, res) => {
     }
 });
 
-// PUT: Edit Existing Booking (Super Admin Only)
+// PUT: Edit Existing Booking (super admin: any; staff admin: recent ones, or the days opened by the owner)
 router.put('/:id', protect, admin, async (req, res) => {
     try {
         const booking = await Booking.findById(req.params.id);
         if (!booking) return res.status(404).json({ message: 'Booking not found' });
         const isSuper = req.user.role === 'superadmin';
+        const grant = isSuper ? null : await activeGrant();
+        const factsBefore = grant ? await bookingFacts(booking) : null;
         if (!isSuper) {
             // Staff admin: only bookings checked in within the last 2 days (or later), and no payment edits
             const earliest = staffEarliestDay();
-            if (istYmd(booking.checkInDate) < earliest) return res.status(403).json({ message: `Staff can edit only bookings from the last ${STAFF_BACK_DAYS} days. Ask the owner to change older ones.` });
-            if (req.body.checkInDate && String(req.body.checkInDate).slice(0, 10) < earliest) return res.status(403).json({ message: `Check-in date can't be earlier than ${earliest}.` });
-            if (req.body.financials) delete req.body.financials.amountPaid;   // payments only through Collect
+            if (!staffDayOk(grant, istYmd(booking.checkInDate))) return res.status(403).json({ message: `Staff can edit only bookings from the last ${STAFF_BACK_DAYS} days. Ask the owner to change older ones.` });
+            if (req.body.checkInDate && !staffDayOk(grant, String(req.body.checkInDate).slice(0, 10))) return res.status(403).json({ message: grant ? `Check-in date must be from ${grant.fromDay} to ${grant.toDay}, or from ${earliest} onwards.` : `Check-in date can't be earlier than ${earliest}.` });
+            if (req.body.financials) delete req.body.financials.amountPaid;   // payments only through Collect or Manage payments
         }
         booking.editLog = booking.editLog || [];
         booking.editLog.push({ by: `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim() || req.user.email, role: req.user.role, at: new Date(),
@@ -1131,7 +1152,7 @@ router.put('/:id', protect, admin, async (req, res) => {
         const oldUnit = booking.roomUnit ? booking.roomUnit.toString() : null;
         const newUnit = roomUnit ? roomUnit.toString() : null;
 
-        if (oldUnit && oldUnit !== newUnit) {
+        if (oldUnit && oldUnit !== newUnit && !(await heldByOther(oldUnit, booking._id))) {
             // Free the old room unit
             await RoomUnit.findByIdAndUpdate(oldUnit, { status: 'Available' });
         }
@@ -1153,7 +1174,7 @@ router.put('/:id', protect, admin, async (req, res) => {
                 if (booking.roomUnit) await RoomUnit.findByIdAndUpdate(booking.roomUnit, { status: 'Occupied' });
             } else if (status === 'Checked-Out' || status === 'Cancelled') {
                 if (status === 'Checked-Out' && !booking.actualCheckOutTime) booking.actualCheckOutTime = new Date();
-                if (booking.roomUnit) {
+                if (booking.roomUnit && !(await heldByOther(booking.roomUnit, booking._id))) {
                     const targetRoomStatus = status === 'Checked-Out' ? 'Dirty' : 'Available';
                     await RoomUnit.findByIdAndUpdate(booking.roomUnit, { status: targetRoomStatus });
                 }
@@ -1178,6 +1199,11 @@ router.put('/:id', protect, admin, async (req, res) => {
         }
 
         await booking.save();
+
+        if (grant) {
+            const details = describeChange(factsBefore, await bookingFacts(booking));
+            if (details) await logStaffEdit(req.user, { action: 'Booking changed', subject: guestName(booking), day: istYmd(booking.checkInDate), booking: booking._id, details });
+        }
 
         const updatedBooking = await Booking.findById(booking._id)
             .populate('roomCategory')
@@ -1284,13 +1310,36 @@ router.delete('/:id', protect, superAdmin, async (req, res) => {
     }
 });
 
-// POST: Add Payment Entry to Booking (Super Admin Only - Cash, Online, UPI, Card)
-router.post('/:id/payment', protect, superAdmin, async (req, res) => {
+// Payment entries on a booking: super admin always; staff admin only while the owner has opened access,
+// and only when the booking and the payment dates are in the opened days. Sets req.staffGrant for staff.
+const canManagePayments = (req, res, next) => {
+    if (!isStaff(req.user)) return superAdmin(req, res, next);
+    activeGrant().then(grant => {
+        if (!grant) return res.status(403).json({ message: 'Only the Super Admin can change payment entries.' });
+        req.staffGrant = grant;
+        next();
+    }).catch(err => res.status(500).json({ message: err.message }));
+};
+const paymentDaysProblem = (grant, booking, dates) => {
+    if (!grant) return null;
+    const days = [istYmd(booking.checkInDate), ...dates.filter(Boolean).map(istYmd)];
+    if (days.some(d => !staffDayOk(grant, d))) return `Staff can change payments only for ${grant.fromDay} to ${grant.toDay}. Ask the owner for other dates.`;
+    if (days.slice(1).some(d => d > istYmd(new Date()))) return 'Payment date cannot be in the future.';
+    return null;
+};
+const TX_MODES = ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Online', 'OTA'];
+const payText = p => `₹${p.amount} ${p.mode} on ${istYmd(p.timestamp)}`;
+
+// POST: Add Payment Entry to Booking (Cash, Online, UPI, Card)
+router.post('/:id/payment', protect, canManagePayments, async (req, res) => {
     try {
         const booking = await Booking.findById(req.params.id);
         if (!booking) return res.status(404).json({ message: 'Booking not found' });
 
-        const { amount, mode, note, date, staff } = req.body;
+        const { amount, mode, note, date } = req.body;
+        const staff = req.staffGrant ? userName(req.user) : req.body.staff; // staff can't enter a payment in someone else's name
+        const problem = paymentDaysProblem(req.staffGrant, booking, [date || new Date()]);
+        if (problem) return res.status(403).json({ message: problem });
         const paymentAmount = Number(amount);
         if (isNaN(paymentAmount) || paymentAmount <= 0) {
             return res.status(400).json({ message: 'Valid payment amount is required' });
@@ -1329,7 +1378,7 @@ router.post('/:id/payment', protect, superAdmin, async (req, res) => {
             category: 'Room Rent',
             amount: encrypt(paymentAmount.toString()),
             description: encrypt(`Payment Added (${mode || 'Cash'}) - ${booking.guestDetails?.firstName || ''} ${booking.guestDetails?.lastName || ''} - Ref #${booking._id.toString().slice(-8)}`.trim()),
-            paymentMode: mode || 'Cash',
+            paymentMode: TX_MODES.includes(mode || 'Cash') ? (mode || 'Cash') : 'Online',
             recordedBy: staffName,
             approved: !isOtaMode,
             date: addedPayment.timestamp,
@@ -1337,6 +1386,7 @@ router.post('/:id/payment', protect, superAdmin, async (req, res) => {
             paymentId: addedPayment._id
         });
         await paymentTx.save();
+        if (req.staffGrant) await logStaffEdit(req.user, { action: 'Payment added', subject: guestName(booking), day: istYmd(addedPayment.timestamp), booking: booking._id, details: payText(addedPayment) });
 
         const updatedBooking = await Booking.findById(booking._id)
             .populate('roomCategory')
@@ -1378,8 +1428,8 @@ const findTxForPayment = async (booking, entry) => {
     return free[0];
 };
 
-// PUT: Edit Specific Payment Entry (Super Admin Only)
-router.put('/:id/payment/:paymentIndex', protect, superAdmin, async (req, res) => {
+// PUT: Edit Specific Payment Entry
+router.put('/:id/payment/:paymentIndex', protect, canManagePayments, async (req, res) => {
     try {
         const booking = await Booking.findById(req.params.id);
         if (!booking) return res.status(404).json({ message: 'Booking not found' });
@@ -1390,6 +1440,11 @@ router.put('/:id/payment/:paymentIndex', protect, superAdmin, async (req, res) =
         }
 
         const { amount, mode, note, date } = req.body;
+        if (amount !== undefined && !(Number(amount) > 0)) return res.status(400).json({ message: 'Valid payment amount is required' });
+        const oldPay = booking.financials.paymentHistory[idx];
+        const problem = paymentDaysProblem(req.staffGrant, booking, [oldPay.timestamp, date]);
+        if (problem) return res.status(403).json({ message: problem });
+        const oldText = payText(oldPay);
         // Find the matching finance entry BEFORE the change (it is matched on the old amount/date)
         const linkedTx = await findTxForPayment(booking, booking.financials.paymentHistory[idx]);
         if (amount !== undefined) booking.financials.paymentHistory[idx].amount = Number(amount);
@@ -1406,7 +1461,8 @@ router.put('/:id/payment/:paymentIndex', protect, superAdmin, async (req, res) =
 
         // Move the finance entry with the payment so it is never counted on two days
         const p = booking.financials.paymentHistory[idx];
-        const pMode = ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Online', 'OTA'].includes(p.mode) ? p.mode : 'Online';
+        if (req.staffGrant) await logStaffEdit(req.user, { action: 'Payment changed', subject: guestName(booking), day: istYmd(p.timestamp), booking: booking._id, details: `${oldText} → ${payText(p)}` });
+        const pMode = TX_MODES.includes(p.mode) ? p.mode : 'Online';
         if (linkedTx) {
             linkedTx.amount = encrypt(String(Number(p.amount) || 0));
             linkedTx.paymentMode = pMode;
@@ -1443,8 +1499,8 @@ router.put('/:id/payment/:paymentIndex', protect, superAdmin, async (req, res) =
     }
 });
 
-// DELETE: Remove Payment Entry (Super Admin Only)
-router.delete('/:id/payment/:paymentIndex', protect, superAdmin, async (req, res) => {
+// DELETE: Remove Payment Entry
+router.delete('/:id/payment/:paymentIndex', protect, canManagePayments, async (req, res) => {
     try {
         const booking = await Booking.findById(req.params.id);
         if (!booking) return res.status(404).json({ message: 'Booking not found' });
@@ -1453,6 +1509,11 @@ router.delete('/:id/payment/:paymentIndex', protect, superAdmin, async (req, res
         if (isNaN(idx) || !booking.financials.paymentHistory[idx]) {
             return res.status(404).json({ message: 'Payment record not found' });
         }
+
+        const oldPay = booking.financials.paymentHistory[idx];
+        const problem = paymentDaysProblem(req.staffGrant, booking, [oldPay.timestamp]);
+        if (problem) return res.status(403).json({ message: problem });
+        const oldText = payText(oldPay);
 
         // Void the matching finance entry too, otherwise the money stays in Finance Audit
         const removedTx = await findTxForPayment(booking, booking.financials.paymentHistory[idx]);
@@ -1469,6 +1530,7 @@ router.delete('/:id/payment/:paymentIndex', protect, superAdmin, async (req, res
         booking.financials.balance = Math.max(0, (booking.financials.totalAmount || 0) - totalPaid);
 
         await booking.save();
+        if (req.staffGrant) await logStaffEdit(req.user, { action: 'Payment deleted', subject: guestName(booking), day: istYmd(oldPay.timestamp), booking: booking._id, details: oldText });
 
         const updatedBooking = await Booking.findById(booking._id)
             .populate('roomCategory')

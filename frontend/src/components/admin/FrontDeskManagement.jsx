@@ -1,3 +1,4 @@
+import { useStaffAccess, inAccess, dayText } from '../../lib/useStaffAccess';
 import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
 import config from '../../config';
@@ -36,7 +37,12 @@ const FrontDeskManagement = ({ isSuperAdmin: propIsSuperAdmin, role = 'Admin' } 
   const isSuperAdmin = propIsSuperAdmin !== undefined ? propIsSuperAdmin : authIsSuperAdmin;
   // Staff admin can back-date / edit stays from the last 2 days (India time)
   const staffEarliest = new Date(Date.now() - 2 * 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-  const canEditBooking = b => !!b && (isSuperAdmin || new Date(b.checkInDate).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) >= staffEarliest);
+  // ... and, while the owner has opened temporary access, from the opened days
+  const staffAccess = useStaffAccess(!isSuperAdmin);
+  const staffMinDay = staffAccess.active && staffAccess.fromDay < staffEarliest ? staffAccess.fromDay : staffEarliest;
+  const staffDayOk = day => day >= staffEarliest || inAccess(staffAccess, day);
+  const canEditBooking = b => !!b && (isSuperAdmin || staffDayOk(new Date(b.checkInDate).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })));
+  const canManagePayments = b => isSuperAdmin || (staffAccess.active && canEditBooking(b));
   const [bookings, setBookings] = useState([]);
   const [foodBillFor, setFoodBillFor] = useState(null);
   const [roomMoveFor, setRoomMoveFor] = useState(null); // booking being moved to another room
@@ -807,11 +813,13 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
     const newMode = prompt(`Change Payment Mode for entry #${index + 1} (currently: ${currentPayment.mode}):\nType: Cash, Online, Card, or Bank Transfer`, currentPayment.mode);
     if (!newMode) return;
     const newAmountStr = prompt(`Verify Amount (₹):`, currentPayment.amount);
-    const newAmount = newAmountStr ? Number(newAmountStr) : currentPayment.amount;
+    if (newAmountStr === null) return;
+    const newAmount = newAmountStr.trim() ? Number(newAmountStr) : currentPayment.amount;
+    if (!(newAmount > 0)) { alert('Enter the amount as a number, for example 1200.'); return; }
 
     try {
       const res = await axios.put(`${API_BASE}/api/bookings/${selectedBooking._id}/payment/${index}`, {
-        mode: newMode,
+        mode: ['Cash', 'UPI', 'Online', 'Card', 'Bank Transfer', 'OTA', 'Other', 'Online / UPI'].find(m => m.toLowerCase() === newMode.trim().toLowerCase()) || newMode,
         amount: newAmount
       });
       setSelectedBooking(res.data);
@@ -824,7 +832,7 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
 
   // Super Admin: Remove Erroneous or Duplicate Payment Entry
   const handleDeletePayment = async (index, payment) => {
-    if (!window.confirm(`⚠️ Super Admin: Delete payment entry of ₹${payment.amount} (${payment.mode})? Net balance and total paid will be recalculated.`)) {
+    if (!window.confirm(`⚠️ Delete payment entry of ₹${payment.amount} (${payment.mode})? Net balance and total paid will be recalculated.`)) {
       return;
     }
     try {
@@ -2282,6 +2290,8 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
           bookings={bookings}
           isSuperAdmin={isSuperAdmin}
           canEdit={canEditBooking(selectedBooking)}
+          canManagePayments={canManagePayments(selectedBooking)}
+          tempAccess={staffAccess.active}
           onClose={() => setIsDetailOpen(false)}
           onSelect={(m) => setSelectedBooking(m)}
           onCollect={() => { setPaymentForm({ amount: selectedBooking.financials?.balance || 0, mode: 'Cash' }); setIsCollectPaymentOpen(true); }}
@@ -2700,7 +2710,7 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                      label="Check-In" 
                      type="date" 
                      value={walkInForm.checkInDate} 
-                     min={!isSuperAdmin ? staffEarliest : undefined}
+                     min={!isSuperAdmin ? staffMinDay : undefined}
                      onChange={v => setWalkInForm({...walkInForm, checkInDate: v})} 
                    />
                    <InputField label="Check-Out" type="date" value={walkInForm.checkOutDate} onChange={v => setWalkInForm({...walkInForm, checkOutDate: v})} />
@@ -2828,7 +2838,7 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                                    <span className="text-[10px] font-black uppercase text-amber-900 flex items-center gap-1.5">
                                        <ShieldCheck size={13} className="text-amber-600" /> Historical / Past-Date Entry
                                    </span>
-                                   <span className="text-[9px] text-amber-700">{isSuperAdmin ? 'Super Admin: add booking for past dates & backdated payments' : 'Late-night check-in missed? Enter it here (last 2 days only)'}</span>
+                                   <span className="text-[9px] text-amber-700">{isSuperAdmin ? 'Super Admin: add booking for past dates & backdated payments' : staffAccess.active ? `Missed booking? Enter it here (${dayText(staffAccess.fromDay)} to ${dayText(staffAccess.toDay)}, or the last 2 days)` : 'Late-night check-in missed? Enter it here (last 2 days only)'}</span>
                                </div>
                            </label>
                        </div>
@@ -2839,7 +2849,7 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                 {walkInForm.isHistorical && (
                    <div className="p-4 bg-amber-50/70 border border-amber-200 rounded-sm space-y-4 animate-in slide-in-from-top-2 duration-200">
                       <div className="flex items-center gap-2 text-amber-900 text-xs font-bold uppercase tracking-wider">
-                         <CalendarCheck size={16} /> Past Record Settings {isSuperAdmin ? '(Super Admin)' : `(from ${staffEarliest} only)`}
+                         <CalendarCheck size={16} /> Past Record Settings {isSuperAdmin ? '(Super Admin)' : `(from ${staffMinDay} only)`}
                       </div>
                       <div className="grid grid-cols-2 gap-4">
                          <div>
@@ -2860,7 +2870,7 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                                type="date"
                                className="w-full border-2 border-amber-200 p-3 text-sm focus:border-amber-600 transition-all font-semibold bg-white focus:outline-none"
                                value={walkInForm.paymentDate || walkInForm.checkInDate}
-                               min={!isSuperAdmin ? staffEarliest : undefined}
+                               min={!isSuperAdmin ? staffMinDay : undefined}
                                onChange={e => setWalkInForm({...walkInForm, paymentDate: e.target.value})}
                             />
                          </div>
@@ -4296,7 +4306,7 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                   <InputField label="Total Booking Amount (₹)" type="number" value={editBookingForm.totalAmount} onChange={v => setEditBookingForm({...editBookingForm, totalAmount: v})} />
                   {isSuperAdmin
                     ? <InputField label="Total Amount Paid (₹)" type="number" value={editBookingForm.amountPaid} onChange={v => setEditBookingForm({...editBookingForm, amountPaid: v})} />
-                    : <div><label className="block text-[10px] font-black text-slate-400 uppercase mb-2">Total Amount Paid (₹)</label><p className="p-3 border-2 border-slate-100 bg-slate-50 text-sm font-bold">₹{Number(editBookingForm.amountPaid || 0).toLocaleString('en-IN')} <span className="text-[10px] text-slate-400 font-normal">add payments with Collect</span></p></div>}
+                    : <div><label className="block text-[10px] font-black text-slate-400 uppercase mb-2">Total Amount Paid (₹)</label><p className="p-3 border-2 border-slate-100 bg-slate-50 text-sm font-bold">₹{Number(editBookingForm.amountPaid || 0).toLocaleString('en-IN')} <span className="text-[10px] text-slate-400 font-normal">{canManagePayments(selectedBooking) ? 'change it in Manage payments' : 'add payments with Collect'}</span></p></div>}
                 </div>
                 <div className="mt-3 flex justify-between items-center text-xs font-bold text-slate-700">
                   <span>Recalculated Due Balance:</span>
@@ -4320,7 +4330,7 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
       )}
 
       {/* Super Admin Exclusive: Manage Payments & Cash vs Online Modal */}
-      {isSuperAdmin && isManagePaymentsOpen && selectedBooking && (
+      {canManagePayments(selectedBooking) && isManagePaymentsOpen && selectedBooking && (
         <div className="fixed inset-0 bg-[#1A2B48]/95 z-[120] flex items-center justify-center p-4 backdrop-blur-md overflow-y-auto">
           <div className="bg-white w-full max-w-3xl rounded-sm p-8 shadow-2xl border-t-8 border-purple-600 my-8 max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-6 border-b pb-4">
@@ -4370,12 +4380,12 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                       <th className="p-3">Amount</th>
                       <th className="p-3">Mode</th>
                       <th className="p-3">Staff / Note</th>
-                      {isSuperAdmin && <th className="p-3 text-right">Super Actions</th>}
+                      {canManagePayments(selectedBooking) && <th className="p-3 text-right">Actions</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {(selectedBooking.financials?.paymentHistory?.length || 0) === 0 ? (
-                      <tr><td colSpan={isSuperAdmin ? 6 : 5} className="p-4 text-center text-slate-400 italic">No payments logged yet.</td></tr>
+                      <tr><td colSpan={canManagePayments(selectedBooking) ? 6 : 5} className="p-4 text-center text-slate-400 italic">No payments logged yet.</td></tr>
                     ) : (
                       selectedBooking.financials?.paymentHistory?.map((p, i) => (
                         <tr key={i} className="hover:bg-slate-50">
@@ -4396,7 +4406,7 @@ Please honor this confirmed booking – rejecting it will attract penalty and ma
                             <div>{p.staff}</div>
                             {p.note && <div className="text-[10px] text-slate-400 italic">{p.note}</div>}
                           </td>
-                          {isSuperAdmin && (
+                          {canManagePayments(selectedBooking) && (
                             <td className="p-3 text-right">
                               <div className="flex items-center justify-end gap-1.5">
                                 <button

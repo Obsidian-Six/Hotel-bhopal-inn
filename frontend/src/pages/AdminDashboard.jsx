@@ -1,3 +1,4 @@
+import { useStaffAccess, dayText, timeText } from '@/lib/useStaffAccess';
 import React, { useState, useEffect } from 'react';
 import { useLocation, Link } from 'react-router-dom';
 import axios from 'axios';
@@ -47,6 +48,7 @@ const AdminDashboard = ({ portalMode }) => {
   // When at /admin, isSuperAdminView is STRICTLY false, preserving the clean Staff Admin experience.
   const isSuperAdminRoute = portalMode === 'superadmin' || location.pathname.startsWith('/super-admin');
   const isSuperAdminView = isSuperAdminRoute && isSuperUser;
+  const staffAccess = useStaffAccess(!isSuperAdminView);
 
   const [activeTab, setActiveTab] = useState('hero'); // 'hero', 'rooms', or 'banquet'
   // Mobile: the side menu slides in from the left
@@ -395,6 +397,11 @@ const AdminDashboard = ({ portalMode }) => {
           <span className="ml-auto text-[10px] text-[#BFA37E] font-bold uppercase">{isSuperAdminView ? 'Super Admin' : 'Staff Admin'}</span>
         </div>
         <div className="max-w-7xl mx-auto">
+          {staffAccess.active && ['bookings', 'finance'].includes(activeTab) && (
+            <p role="status" className="mb-4 bg-amber-50 border border-amber-300 text-amber-900 rounded p-3 text-sm">
+              <b>Extra access until {timeText(staffAccess.endsAt)}.</b> You can correct bookings, payments and expenses from {dayText(staffAccess.fromDay)} to {dayText(staffAccess.toDay)}. The owner can see every change.
+            </p>
+          )}
           {activeTab === 'hero' ? (
             <div className="space-y-10">
               <div className="flex items-center justify-between">
