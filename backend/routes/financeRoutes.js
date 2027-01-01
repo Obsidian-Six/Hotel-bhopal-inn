@@ -9,6 +9,12 @@ const ElectricityReading = require('../models/ElectricityReading');
 const Amendment = require('../models/Amendment');
 const { encrypt, decrypt } = require('../utils/crypto');
 const { protect, superAdmin, admin, staffOrIntegration } = require('../middleware/auth');
+const { activeGrant, staffDayOk, isStaff, logStaffEdit, describeChange, istYmd } = require('../utils/staffAccess');
+
+// Ledger days follow the server's own clock, like the day filter on the Finance screen
+const ledgerDay = d => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+const txFacts = t => ({ date: ledgerDay(t.date), type: t.type, category: t.category, amount: Number(decrypt(t.amount)) || 0, description: decrypt(t.description), mode: t.paymentMode, 'recorded by': t.recordedBy, 'approved by': t.approvedBy });
+const txText = t => { const f = txFacts(t); return `₹${f.amount} ${f.mode}${f.description ? `, ${f.description}` : ''}`; };
 
 // Add a transaction
 router.post('/transactions', protect, admin, async (req, res) => {
@@ -44,6 +50,9 @@ router.post('/transactions', protect, admin, async (req, res) => {
         });
         
         await newTx.save();
+        if (isStaff(req.user) && ledgerDay(newTx.date) < istYmd(new Date()) && await activeGrant()) {
+            await logStaffEdit(req.user, { action: `${newTx.type} added`, subject: newTx.category, day: ledgerDay(newTx.date), transaction: newTx._id, details: txText(newTx) });
+        }
         
         // Return decrypted for immediate frontend use
         const responseTx = newTx.toObject();
@@ -153,13 +162,14 @@ router.get('/transactions', protect, admin, async (req, res) => {
     }
 });
 
-// PUT: Edit Transaction (Super Admin or staff with approved amendment)
+// PUT: Edit Transaction (Super Admin, staff with approved amendment, or staff while the owner has opened access)
 router.put('/transactions/:id', protect, admin, async (req, res) => {
     try {
         const tx = await Transaction.findById(req.params.id);
         if (!tx) return res.status(404).json({ message: 'Transaction not found' });
 
         const isSuper = req.user && req.user.role === 'superadmin';
+        let grant = null, factsBefore = null;
         if (!isSuper) {
             const approvedAmend = await Amendment.findOne({
                 $or: [
@@ -169,7 +179,16 @@ router.put('/transactions/:id', protect, admin, async (req, res) => {
                 status: 'Approved',
                 canEdit: true
             });
-            if (!approvedAmend) {
+            grant = approvedAmend ? null : await activeGrant();
+            if (grant) {
+                const days = [ledgerDay(tx.date), ...(req.body.date ? [ledgerDay(req.body.date)] : [])];
+                if (days.some(d => !staffDayOk(grant, d))) return res.status(403).json({ message: `Staff can change entries only from ${grant.fromDay} to ${grant.toDay}. Ask the owner for other dates.` });
+                if (days.some(d => d > istYmd(new Date()))) return res.status(403).json({ message: 'The date cannot be in the future.' });
+                // A guest payment must be changed on the booking, or the booking and Finance would show different amounts
+                if (tx.booking) return res.status(403).json({ message: 'This is a guest payment. Open the booking at the Front Desk and change it under Manage payments.' });
+                factsBefore = txFacts(tx);
+            }
+            if (!approvedAmend && !grant) {
                 return res.status(403).json({ message: 'Permission denied. Please request an amendment from Super Admin first.' });
             }
         }
@@ -203,6 +222,10 @@ router.put('/transactions/:id', protect, admin, async (req, res) => {
         if (approvedBy !== undefined) tx.approvedBy = approvedBy;
 
         await tx.save();
+        if (grant) {
+            const details = describeChange(factsBefore, txFacts(tx));
+            if (details) await logStaffEdit(req.user, { action: `${tx.type} changed`, subject: tx.category, day: ledgerDay(tx.date), transaction: tx._id, details });
+        }
 
         const decryptedTx = tx.toObject();
         decryptedTx.amount = amount !== undefined ? Number(amount) : oldAmount;
@@ -234,7 +257,7 @@ router.put('/transactions/:id', protect, admin, async (req, res) => {
         }
 
         res.json({
-            message: 'Transaction successfully updated by Super Admin.',
+            message: 'Transaction updated.',
             transaction: decryptedTx
         });
     } catch (err) {
@@ -253,6 +276,9 @@ router.post('/transactions/void/:id', protect, admin, async (req, res) => {
         tx.isVoided = true;
         tx.voidReason = voidReason || 'Admin Voided';
         await tx.save();
+        if (isStaff(req.user) && await activeGrant()) {
+            await logStaffEdit(req.user, { action: `${tx.type} removed`, subject: tx.category, day: ledgerDay(tx.date), transaction: tx._id, details: `${txText(tx)}. Reason: ${tx.voidReason}` });
+        }
         
         res.json({ message: 'Transaction voided successfully' });
     } catch (err) {

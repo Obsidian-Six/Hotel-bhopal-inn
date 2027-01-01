@@ -81,6 +81,7 @@ mongoose.connect(MONGO_URI)
     .then(() => {
         console.log('MongoDB Connected');
         // The starter articles are about the real hotel, so the demo copy starts without them
+        if (process.env.DEMO_MODE !== 'on') require('./utils/staffAccess').openRequestedAccess();
         if (process.env.DEMO_MODE !== 'on') require('./utils/blogSeed')().then(() => require('./utils/blogPhotoSwap')()).catch((e) => console.error('[blog] seed failed', e.message));
     })
     .catch(err => console.log('MongoDB Connection Error:', err));
@@ -137,6 +138,7 @@ app.use('/api/team', require('./routes/teamRoutes'));
 app.use('/api/ops', require('./routes/opsRoutes'));
 app.use('/api/blog', require('./routes/blogRoutes'));
 app.use('/api/stats', require('./routes/statsRoutes'));
+app.use('/api/staff-access', require('./routes/staffAccessRoutes'));
 // Ready-made HTML for /blog pages and the blog sitemap (nginx sends those addresses here)
 app.use('/seo', require('./routes/blogSeoRoutes'));
 

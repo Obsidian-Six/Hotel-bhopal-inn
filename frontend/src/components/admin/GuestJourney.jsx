@@ -63,7 +63,7 @@ const Section = ({ title, icon, right, children, defaultOpen = true }) => {
 };
 
 const GuestJourney = ({
-  booking: b, bookings = [], isSuperAdmin, canEdit, onClose, onSelect,
+  booking: b, bookings = [], isSuperAdmin, canEdit, canManagePayments = isSuperAdmin, tempAccess = false, onClose, onSelect,
   onCollect, onCheckIn, onPrint, onExtend, onFood, onCheckout, onOverride, onMoveRoom, onFillInspection,
   onAmend, onEdit, onManagePayments, onDelete, onAddCharge, onEditPayment, onDeletePayment
 }) => {
@@ -230,7 +230,7 @@ const GuestJourney = ({
                         <div className="text-sm font-black text-emerald-800">{inr(p.amount)} <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded ml-1">{p.mode}</span></div>
                         <div className="text-[11px] text-slate-500">{fmtDT(p.timestamp)}{p.staff ? ` · ${p.staff}` : ''}{p.note ? ` · ${p.note}` : ''}</div>
                       </div>
-                      {isSuperAdmin && (
+                      {canManagePayments && (
                         <div className="flex gap-1 shrink-0">
                           <button onClick={() => onEditPayment(i, p)} className="px-2 py-1 text-[10px] font-bold bg-amber-100 text-amber-800 rounded border border-amber-300 uppercase">Edit</button>
                           <button onClick={() => onDeletePayment(i, p)} className="px-2 py-1 text-[10px] font-bold bg-rose-100 text-rose-800 rounded border border-rose-300 uppercase">Delete</button>
@@ -276,8 +276,8 @@ const GuestJourney = ({
           <Section title="More options" icon={<FileEdit size={14} />} defaultOpen={false}>
             <div className="p-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
               <Btn tone="slate" icon={<FileEdit size={16} />} label="Amend / request Super Admin" onClick={onAmend} />
-              {(isSuperAdmin || canEdit) && <Btn tone="slate" icon={<Edit3 size={16} />} label={isSuperAdmin ? 'Edit booking details' : 'Edit booking (last 2 days)'} onClick={onEdit} />}
-              {isSuperAdmin && <Btn tone="slate" icon={<CreditCard size={16} />} label="Manage payments & modes" onClick={onManagePayments} />}
+              {(isSuperAdmin || canEdit) && <Btn tone="slate" icon={<Edit3 size={16} />} label={isSuperAdmin || tempAccess ? 'Edit booking details' : 'Edit booking (last 2 days)'} onClick={onEdit} />}
+              {canManagePayments && <Btn tone="slate" icon={<CreditCard size={16} />} label="Manage payments & modes" onClick={onManagePayments} />}
               {isSuperAdmin && <Btn tone="red" icon={<Trash2 size={16} />} label="Delete booking" onClick={onDelete} />}
             </div>
             {isSuperAdmin && <p className="px-4 pb-3 text-[10px] font-bold uppercase text-amber-700 flex items-center gap-1"><ShieldCheck size={12} />Super Admin controls</p>}

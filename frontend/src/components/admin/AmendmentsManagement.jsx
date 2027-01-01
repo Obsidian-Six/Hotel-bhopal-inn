@@ -1,3 +1,4 @@
+import StaffAccessPanel from './StaffAccessPanel';
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import config from '@/config';
@@ -373,6 +374,8 @@ const AmendmentsManagement = ({ isSuperAdmin: propIsSuperAdmin } = {}) => {
                     </button>
                 </div>
             </div>
+
+            {isSuperAdmin && <StaffAccessPanel />}
 
             {/* Filters and Search Bar */}
             <div className="bg-white p-4 rounded-sm border border-slate-200 shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
