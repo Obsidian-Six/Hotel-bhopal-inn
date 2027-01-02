@@ -18,7 +18,7 @@ celebration enquiries, and tier C brings readers who then see our rooms.
 - [x] cheap hotels near rani kamlapati railway station / hotel near rani kamlapati railway station under 1000 (stay). Don't quote a price; explain direct-booking discounts and link /booking
 - [ ] couple friendly hotel in bhopal (stay). Use only the policy the owner confirms (valid photo ID for every adult guest). Never mention "unmarried" unless the owner approves the wording
 - [ ] hotel near aiims bhopal / accommodation near aiims bhopal (stay). Write for patients' families: calm, practical. The distance must be checked on Google Maps first
-- [ ] hotel near db mall bhopal (stay)
+- [x] hotel near db mall bhopal (stay)
 - [ ] hotel near hoshangabad road bhopal (stay)
 - [ ] hotel near isbt bhopal / hotels near isbt habibganj (stay)
 - [ ] hotel in bhopal for family (stay)
